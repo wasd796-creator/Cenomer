@@ -1264,7 +1264,8 @@ function renderStoreMap() {
   if (!window.L || !els.storeMap) return;
   if (!storeMap) {
     // Тайлы Яндекса в проекции EPSG:3395 — в EPSG:3857 они съезжают на десятки километров к северу.
-    storeMap = window.L.map(els.storeMap, { crs: window.L.CRS.EPSG3395, scrollWheelZoom: false });
+    storeMap = window.L.map(els.storeMap, { crs: window.L.CRS.EPSG3395, scrollWheelZoom: false, attributionControl: false });
+    window.L.control.attribution({ prefix: false }).addTo(storeMap);
     window.L.tileLayer('https://core-renderer-tiles.maps.yandex.net/tiles?l=map&x={x}&y={y}&z={z}&scale=1&lang=ru_RU', {
       maxZoom: 19,
       attribution: '&copy; Яндекс',
