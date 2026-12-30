@@ -95,6 +95,7 @@ const CSP = [
   "manifest-src 'self'",
   "connect-src 'self'",
   "font-src 'self' data:",
+  "frame-src https://yandex.ru https://yandex.com",
   "frame-ancestors 'self'",
   "base-uri 'self'",
   "form-action 'self'",

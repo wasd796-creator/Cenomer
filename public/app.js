@@ -1095,11 +1095,20 @@ function sourceRowHtml(source) {
   </div>`;
 }
 
+function sourcesHtml(sources) {
+  const working = sources.filter((source) => source.status !== 'error' && source.status !== 'unavailable');
+  const rest = sources.filter((source) => source.status === 'error' || source.status === 'unavailable');
+  return [
+    ...working.map(sourceRowHtml),
+    ...(rest.length ? [`<div class="source-group-title">Недоступны сейчас или нет в городе</div>`, ...rest.map(sourceRowHtml)] : []),
+  ].join('');
+}
+
 function renderSources() {
   const sources = state.sources;
   const placeholder = '<p class="side-note" style="margin:0">Статусы источников появятся после первого поиска.</p>';
-  els.sourceList.innerHTML = sources.length ? sources.map(sourceRowHtml).join('') : placeholder;
-  els.sourcesModalList.innerHTML = sources.length ? sources.map(sourceRowHtml).join('') : placeholder;
+  els.sourceList.innerHTML = sources.length ? sourcesHtml(sources) : placeholder;
+  els.sourcesModalList.innerHTML = sources.length ? sourcesHtml(sources) : placeholder;
 
   const times = sources.map((source) => source.updatedAt).filter(Boolean).sort();
   els.sourcesUpdated.textContent = times.length ? `обновлено ${formatTime(times[times.length - 1])}` : '—';
@@ -1139,19 +1148,21 @@ function offerRowHtml(offer, isBest) {
   const discount = offer.discount || (oldPrice ? Math.round((1 - offer.price / oldPrice) * 100) : 0);
   const addresses = Array.isArray(offer.addresses) ? offer.addresses.filter(Boolean) : [];
   const shopName = offer.shopName || offer.chainName || chain.name;
+  const mapLink = (address) => `<button type="button" class="offer-map-link" data-action="show-map" data-address="${esc(address)}">На карте</button>`;
 
   let addressHtml = '';
   if (addresses.length > 1) {
     const addrWord = plural(addresses.length, 'адрес', 'адреса', 'адресов');
-    addressHtml = `<div class="offer-address">${ICONS.pin}<div>
-      <div>${esc(addresses[0])}</div>
+    addressHtml = `<div class="offer-address">${ICONS.pin}<div class="offer-address-body">
+      <div class="offer-address-line"><span>${esc(addresses[0])}</span>${mapLink(addresses[0])}</div>
       <details class="offer-addresses">
         <summary>Показать все ${addresses.length} ${addrWord} сети</summary>
-        <div class="offer-addresses-list">${addresses.map((address) => `<span>${esc(address)}</span>`).join('')}</div>
+        <div class="offer-addresses-list">${addresses.map((address) => `<span class="offer-map-item"><span>${esc(address)}</span>${mapLink(address)}</span>`).join('')}</div>
       </details>
     </div></div>`;
   } else if (addresses.length === 1 || offer.address) {
-    addressHtml = `<div class="offer-address">${ICONS.pin}<span>${esc(addresses[0] || offer.address)}</span></div>`;
+    const address = addresses[0] || offer.address;
+    addressHtml = `<div class="offer-address">${ICONS.pin}<span class="offer-address-line"><span>${esc(address)}</span>${mapLink(address)}</span></div>`;
   }
 
   const badges = [...new Set((offer.badges || []).map((badge) => String(badge).trim()).filter(Boolean))].slice(0, 2);
@@ -1315,6 +1326,7 @@ function openOverlay(overlay) {
 function closeOverlay() {
   const overlay = state.activeOverlay;
   if (!overlay) return;
+  if (!els.mapOverlay.hidden) closeMap();
   overlay.hidden = true;
   state.activeOverlay = null;
   if (state.modalProductId) setProductParam('');
@@ -2035,7 +2047,26 @@ function handleEmptyClick(event) {
   }
 }
 
+function openMap(address) {
+  if (!address) return;
+  els.mapAddress.textContent = address;
+  els.mapFrame.src = `https://yandex.ru/map-widget/v1/?mode=search&text=${encodeURIComponent(address)}&z=16`;
+  els.mapOverlay.hidden = false;
+  els.mapClose.focus({ preventScroll: true });
+}
+
+function closeMap() {
+  if (els.mapOverlay.hidden) return;
+  els.mapOverlay.hidden = true;
+  els.mapFrame.src = 'about:blank';
+}
+
 function handleModalClick(event) {
+  const mapButton = event.target.closest('[data-action="show-map"]');
+  if (mapButton) {
+    openMap(mapButton.dataset.address || '');
+    return;
+  }
   const favoriteButton = event.target.closest('[data-action="toggle-favorite"]');
   if (favoriteButton) {
     toggleFavorite(favoriteButton.dataset.productId, state.modalProduct);
@@ -2332,8 +2363,19 @@ function bindEvents() {
     if (event.target === els.productOverlay) closeOverlay();
   });
   els.modalBody.addEventListener('click', handleModalClick);
+  els.mapClose.addEventListener('click', closeMap);
+  els.mapOverlay.addEventListener('click', (event) => {
+    if (event.target === els.mapOverlay) closeMap();
+  });
 
   document.addEventListener('keydown', (event) => {
+    if (!els.mapOverlay.hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeMap();
+      }
+      return;
+    }
     if (regionUi.open && event.key === 'Escape') {
       event.preventDefault();
       closeRegionMenu({ focusTrigger: true });
@@ -2404,6 +2446,7 @@ function cacheElements() {
     'basketBody', 'basketFoot', 'brandCity', 'heroCity', 'footerCity', 'footerRegion', 'cityMenuFoot',
     'cityPicker', 'cityTrigger', 'cityValue', 'cityMenu', 'cityFilter', 'cityList', 'cityEmpty',
     'regionPicker', 'regionTrigger', 'regionValue', 'regionMenu', 'regionFilter', 'regionList', 'regionEmpty', 'regionMenuFoot',
+    'mapOverlay', 'mapClose', 'mapFrame', 'mapAddress',
   ];
   for (const id of ids) els[id] = document.getElementById(id);
   els.modalBody = document.getElementById('productModalBody');
