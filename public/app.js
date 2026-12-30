@@ -1261,9 +1261,9 @@ function renderStoreMap() {
   if (!window.L || !els.storeMap) return;
   if (!storeMap) {
     storeMap = window.L.map(els.storeMap, { scrollWheelZoom: false });
-    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    window.L.tileLayer('https://core-renderer-tiles.maps.yandex.net/tiles?l=map&x={x}&y={y}&z={z}&scale=1&lang=ru_RU', {
       maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
+      attribution: '&copy; Яндекс',
     }).addTo(storeMap);
     storeMarkers = window.L.layerGroup().addTo(storeMap);
   }
