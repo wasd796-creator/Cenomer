@@ -69,7 +69,11 @@ async function writeSharedCatalog(cityId, result) {
 }
 
 // Сети, магазины которых приходят через Яндекс Еду (Магнит обновляется отдельно).
-const EDA_CHAINS = ['pyaterochka', 'lenta', 'chizhik', 'monetka', 'moya_cena', 'fix_price', 'okej', 'galamart'];
+const EDA_CHAINS = [
+  'pyaterochka', 'lenta', 'chizhik', 'monetka', 'moya_cena', 'fix_price', 'okej', 'galamart',
+  'perekrestok', 'vkusvill', 'auchan', 'diksi', 'verny', 'metro', 'sambieri', 'azbuka',
+  'zhiznmart', 'krasnyyar', 'komandor', 'remi', 'magnoliya', 'bakhetle',
+];
 
 const statusesByCity = new Map();
 

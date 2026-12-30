@@ -37,10 +37,28 @@ const BRAND_CHAINS = {
   okej_new: { chain: 'okej', label: "О'КЕЙ" },
   okej: { chain: 'okej', label: "О'КЕЙ" },
   galamart: { chain: 'galamart', label: 'Галамарт' },
+  perekrestok: { chain: 'perekrestok', label: 'Перекрёсток' },
+  vkusvill: { chain: 'vkusvill', label: 'ВкусВилл' },
+  vkusvill_giper: { chain: 'vkusvill', label: 'ВкусВилл Гипер' },
+  asan_giper: { chain: 'auchan', label: 'Ашан' },
+  atak: { chain: 'auchan', label: 'Ашан Супермаркет' },
+  diksi_celevaa: { chain: 'diksi', label: 'Дикси' },
+  vernyj_obaij: { chain: 'verny', label: 'Верный' },
+  metro_giper: { chain: 'metro', label: 'METRO' },
+  sambjeri_vldv: { chain: 'sambieri', label: 'Самбери' },
+  samberi_gipermarket: { chain: 'sambieri', label: 'Самбери Гипермаркет' },
+  azbuka_vkusa: { chain: 'azbuka', label: 'Азбука вкуса' },
+  avdaily: { chain: 'azbuka', label: 'Азбука Daily' },
+  zizn_mart: { chain: 'zhiznmart', label: 'Жизньмарт' },
+  krasnyj_yar: { chain: 'krasnyyar', label: 'Красный Яр' },
+  komandor_retail: { chain: 'komandor', label: 'Командор' },
+  remi_shop: { chain: 'remi', label: 'Реми' },
+  magnolia_new: { chain: 'magnoliya', label: 'Магнолия' },
+  bahetle_2_0_shop: { chain: 'bakhetle', label: 'Бахетле' },
 };
 const DISCOVERY_TERMS = ['молоко', 'продукты'];
 const SHOPS_PER_CHAIN = 2;
-const MAX_DYNAMIC_SHOPS = 18;
+const MAX_DYNAMIC_SHOPS = 36;
 const cityShopsCache = new TTLCache({ ttlMs: LIMITS.edaShopInfoTtlMs, max: 120 });
 const cityShopsFlight = new SingleFlight();
 
