@@ -1263,7 +1263,8 @@ function renderStoreList() {
 function renderStoreMap() {
   if (!window.L || !els.storeMap) return;
   if (!storeMap) {
-    storeMap = window.L.map(els.storeMap, { scrollWheelZoom: false });
+    // Тайлы Яндекса в проекции EPSG:3395 — в EPSG:3857 они съезжают на десятки километров к северу.
+    storeMap = window.L.map(els.storeMap, { crs: window.L.CRS.EPSG3395, scrollWheelZoom: false });
     window.L.tileLayer('https://core-renderer-tiles.maps.yandex.net/tiles?l=map&x={x}&y={y}&z={z}&scale=1&lang=ru_RU', {
       maxZoom: 19,
       attribution: '&copy; Яндекс',
@@ -1287,14 +1288,21 @@ function renderStoreMap() {
     marker.addTo(storeMarkers);
     bounds.push([store.lat, store.lon]);
   }
+  const city = state.cities.find((item) => item.id === state.cityId);
+  const cityPoint = city && Number.isFinite(city.lat) && Number.isFinite(city.lon) ? [city.lat, city.lon] : null;
+  const center = bounds.length
+    ? bounds.reduce((acc, point) => [acc[0] + point[0] / bounds.length, acc[1] + point[1] / bounds.length], [0, 0])
+    : null;
+  storeMap.invalidateSize();
   if (bounds.length === 1) storeMap.setView(bounds[0], 15);
-  else if (bounds.length) storeMap.fitBounds(bounds, { padding: [26, 26], maxZoom: 15 });
-  else {
-    // Без координат показываем центр выбранного города, а не случайное поле на карте России.
-    const city = state.cities.find((item) => item.id === state.cityId);
-    if (city && Number.isFinite(city.lat) && Number.isFinite(city.lon)) storeMap.setView([city.lat, city.lon], 11);
-    else storeMap.setView([61, 96], 3);
-  }
+  else if (bounds.length) {
+    // Не отдаляемся дальше 12-го зума: иначе город выглядит как поле с редкими точками.
+    const boundsZoom = storeMap.getBoundsZoom(window.L.latLngBounds(bounds), false, [24, 24]);
+    if (boundsZoom < 12) storeMap.setView(cityPoint || center, 12);
+    else storeMap.fitBounds(bounds, { padding: [24, 24], maxZoom: 15 });
+  } else if (cityPoint) storeMap.setView(cityPoint, 12);
+  else storeMap.setView([61, 96], 3);
+  if (els.storeMapHint) els.storeMapHint.textContent = `${cityName()} · нажмите на метку магазина, чтобы выбрать его`;
   els.storeMapEmpty.hidden = stores.length > 0;
   els.storeReset.hidden = !state.storeFilter;
   setTimeout(() => storeMap.invalidateSize(), 30);
@@ -2789,7 +2797,7 @@ function cacheElements() {
     'results', 'resultsTitle', 'resultsMeta', 'discountToggle', 'refreshBtn',
     'sortPicker', 'sortTrigger', 'sortValue', 'sortMenu', 'sortList',
     'storeToggle', 'storeToggleLabel', 'storeOverlay', 'storeClose', 'storeTabList', 'storeTabMap',
-    'storeReset', 'storeSearch', 'storeList', 'storeEmpty', 'storeListPane', 'storeMapPane', 'storeMap', 'storeMapEmpty',
+    'storeReset', 'storeSearch', 'storeList', 'storeEmpty', 'storeListPane', 'storeMapPane', 'storeMap', 'storeMapEmpty', 'storeMapHint',
     'notice', 'productGrid', 'loadMoreWrap', 'loadMoreBtn', 'loadMoreCount', 'emptyState',
     'sideBasketCount', 'basketPreview', 'sourcesUpdated', 'sourceList', 'sourcesMoreBtn',
     'liveQuery', 'liveList', 'liveTime', 'toast', 'navSources', 'navStatusDot', 'navFavorites',

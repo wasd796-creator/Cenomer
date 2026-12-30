@@ -70,7 +70,7 @@ export const CITIES = [
 
 export const DEFAULT_CITY = CITIES[0];
 export const CITY = DEFAULT_CITY.name;
-export const CITY_LIST = CITIES.map(({ id, name, regionId }) => ({ id, name, regionId }));
+export const CITY_LIST = CITIES.map(({ id, name, regionId, lat, lon }) => ({ id, name, regionId, lat, lon }));
 export const REGION_LIST = REGIONS.map((region) => ({ ...region }));
 
 export function getCity(cityId) {
