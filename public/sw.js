@@ -1,6 +1,6 @@
 /* Ценомер — service worker: кэш оболочки сайта для офлайн-запуска.
    Данные каталога в офлайне берутся из localStorage (app.js), API не кэшируется. */
-const CACHE = 'cenomer-shell-v6';
+const CACHE = 'cenomer-shell-v7';
 const SHELL = [
   '/',
   '/index.html',
@@ -50,18 +50,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Сначала сеть: иначе после обновления сайта старый app.js из кэша не знает новых кнопок.
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached || Response.error());
-      return cached || network;
-    }),
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request).then((cached) => cached || Response.error())),
   );
 });
