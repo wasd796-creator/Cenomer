@@ -90,10 +90,27 @@
     <section class="search-zone">
       <div class="container">
         <div class="city-row">
-          <label class="region-select-wrap">
-            <span class="city-picker-label">Область / регион</span>
-            <select class="region-select" id="regionSelect" aria-label="Выбрать область или регион"></select>
-          </label>
+          <div class="city-picker region-picker" id="regionPicker">
+            <button type="button" class="city-trigger" id="regionTrigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="regionList">
+              <span class="city-trigger-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 12h17M12 3.5c2.6 2.3 4 5.2 4 8.5s-1.4 6.2-4 8.5c-2.6-2.3-4-5.2-4-8.5s1.4-6.2 4-8.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="city-trigger-text">
+                <span class="city-picker-label">Область / регион</span>
+                <span class="city-value" id="regionValue">Все регионы</span>
+              </span>
+              <svg class="city-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="city-menu" id="regionMenu" hidden>
+              <div class="city-search">
+                <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.6-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <input id="regionFilter" type="text" role="combobox" aria-expanded="true" aria-controls="regionList" aria-autocomplete="list" aria-label="Поиск региона" placeholder="Найти регион…" autocomplete="off" spellcheck="false">
+              </div>
+              <ul class="city-list" id="regionList" role="listbox" aria-label="Области и регионы России"></ul>
+              <div class="city-empty" id="regionEmpty" hidden>Регион не найден</div>
+              <div class="city-menu-foot" id="regionMenuFoot">Россия · 85 регионов</div>
+            </div>
+          </div>
           <div class="city-picker" id="cityPicker">
             <button type="button" class="city-trigger" id="cityTrigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="cityList">
               <span class="city-trigger-icon" aria-hidden="true">
@@ -268,10 +285,10 @@
           <ul>
             <li><strong>Магнит</strong> — официальный API magnit.ru: все магазины «Магнит» и «Магнит Семейный» выбранного города; плюс доставка из магазинов Магнита через Яндекс Еду.</li>
             <li><strong>Пятёрочка, Лента, Чижик, Монетка, «Моя цена», Fix Price, О'КЕЙ, Галамарт</strong> — цены и наличие через Яндекс Еду. Одинаковая цена по нескольким адресам показывается одним предложением со списком адресов. В режиме каталога (пустое поле поиска) загружаются верхние разделы меню и первые товары каждого раздела. Собственные сайты сетей закрыты защитой от автоматических запросов или не публикуют цены.</li>
-            <li><strong>Бегемаг</strong> — открытый онлайн-каталог: готовая еда, выпечка, десерты, бакалея и акция «Цена недели». Без поискового запроса показывается весь онлайн-каталог. Цена едина во всех универсамах сети; города с магазинами «Бегемаг» — Кемерово, Белово, Ленинск-Кузнецкий, Киселёвск и Берёзовский.</li>
-            <li><strong>Города</strong> — переключатель городов вверху страницы: Кемерово, Новокузнецк, Белово, Ленинск-Кузнецкий, Киселёвск, Прокопьевск, Междуреченск, Анжеро-Судженск, Берёзовский, Мыски, Осинники, Юрга, Топки, Полысаево, Калтан, Таштагол, Мариинск, Гурьевск, Тайга, Промышленная, Краснобродский. Набор магазинов зависит от города: если сети нет в справочнике Яндекс Еды или на сайте сети, источник помечается как недоступный с пояснением, что именно проверено.</li>
-            <li><strong>Самокат</strong> — сервис есть в Кемерове, но его сайт и API закрыты антибот-защитой (ServicePipe: 403 и CAPTCHA), открытого каталога и представительства в Яндекс Еде нет. Поэтому Самокат показан неактивной вкладкой, а его цены и адреса дарксторов в сравнении не участвуют.</li>
-            <li><strong>Яндекс Лавка</strong> — в Кемерово доставка недоступна; работают Яндекс Еда и магазины-партнёры.</li>
+            <li><strong>Бегемаг</strong> — открытый онлайн-каталог: готовая еда, выпечка, десерты, бакалея и акция «Цена недели». Без поискового запроса показывается весь онлайн-каталог. Цена едина во всех универсамах сети; сеть работает только в Кемеровской области (Кемерово, Белово, Ленинск-Кузнецкий, Киселёвск, Берёзовский).</li>
+            <li><strong>Область и город</strong> — переключатели вверху страницы: сначала выбирается область или регион России (или «Все регионы»), затем город. В справочнике 1108 городов в 85 регионах; можно искать по названию города или региона. Набор магазинов зависит от города: если сети нет в справочнике Яндекс Еды или на сайте сети, источник помечается как недоступный с пояснением, что именно проверено.</li>
+            <li><strong>Самокат</strong> — сайт и API закрыты антибот-защитой (ServicePipe: 403 и CAPTCHA), открытого каталога и представительства в Яндекс Еде нет. Поэтому Самокат показан неактивной вкладкой, а его цены и адреса дарксторов в сравнении не участвуют.</li>
+            <li><strong>Яндекс Лавка</strong> — отдельного открытого каталога нет; магазины Лавки, если они есть в городе, могут попасть в выдачу через Яндекс Еду. Работают Яндекс Еда и магазины-партнёры.</li>
             <li><strong>Ярче</strong> — интернет-магазин yarcheplus.ru прекратил работу 1 ноября 2026 года; сайты ярче.рф и акцииярче.рф публикуют только акции, а не полный каталог с ценами, поэтому сеть в сравнении не участвует.</li>
           </ul>
         </div>

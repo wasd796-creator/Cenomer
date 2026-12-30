@@ -172,7 +172,7 @@ function cityName() {
 
 const cityUi = { open: false, filter: '', active: 0 };
 // Выбранная область в фильтре городов ('' — все регионы).
-const regionUi = { regionId: '' };
+const regionUi = { regionId: '', open: false, filter: '', active: 0 };
 
 function normalizeCityText(value) {
   return String(value || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
@@ -199,15 +199,81 @@ function cityOptions() {
   });
 }
 
-function renderRegionSelect() {
-  if (!els.regionSelect) return;
-  if (els.regionSelect.options.length !== state.regions.length + 1) {
-    els.regionSelect.innerHTML = `<option value="">Все регионы</option>${state.regions
-      .map((region) => `<option value="${esc(region.id)}">${esc(region.name)}</option>`)
-      .join('')}`;
+function regionOptions() {
+  const all = [{ id: '', name: 'Все регионы' }, ...state.regions];
+  const query = normalizeCityText(regionUi.filter);
+  if (!query) return all;
+  return all.filter((region) => normalizeCityText(region.name).includes(query));
+}
+
+function regionLabel() {
+  return state.regions.find((region) => region.id === regionUi.regionId)?.name || 'Все регионы';
+}
+
+function renderRegionOptions() {
+  if (!els.regionList) return;
+  const options = regionOptions();
+  if (regionUi.active >= options.length) regionUi.active = Math.max(0, options.length - 1);
+  els.regionList.innerHTML = options.map((region, index) => {
+    const selected = region.id === regionUi.regionId;
+    const classes = ['city-option', selected ? 'is-selected' : '', index === regionUi.active ? 'is-active' : ''].filter(Boolean).join(' ');
+    const key = region.id || 'all';
+    return `<li class="${classes}" id="regionOpt-${esc(key)}" role="option" data-region="${esc(region.id)}" aria-selected="${selected}"><span>${esc(region.name)}</span><svg class="city-option-check" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></li>`;
+  }).join('');
+  els.regionEmpty.hidden = options.length > 0;
+  const active = options[regionUi.active];
+  els.regionFilter.setAttribute('aria-activedescendant', active ? `regionOpt-${active.id || 'all'}` : '');
+  const activeEl = els.regionList.querySelector('.is-active');
+  if (activeEl) {
+    const top = activeEl.offsetTop;
+    const bottom = top + activeEl.offsetHeight;
+    if (top < els.regionList.scrollTop) els.regionList.scrollTop = top;
+    else if (bottom > els.regionList.scrollTop + els.regionList.clientHeight) els.regionList.scrollTop = bottom - els.regionList.clientHeight;
   }
+}
+
+function renderRegionPicker() {
   if (regionUi.regionId && !state.regions.some((region) => region.id === regionUi.regionId)) regionUi.regionId = '';
-  els.regionSelect.value = regionUi.regionId;
+  if (els.regionValue) els.regionValue.textContent = regionLabel();
+  if (els.regionTrigger) els.regionTrigger.setAttribute('aria-label', `Область или регион: ${regionLabel()}. Изменить регион`);
+  if (els.regionMenuFoot) els.regionMenuFoot.textContent = `Россия · ${state.regions.length} ${plural(state.regions.length, 'регион', 'региона', 'регионов')}`;
+  renderRegionOptions();
+}
+
+function openRegionMenu() {
+  if (!els.regionMenu || regionUi.open) return;
+  if (cityUi.open) closeCityMenu();
+  regionUi.open = true;
+  regionUi.filter = '';
+  els.regionFilter.value = '';
+  regionUi.active = Math.max(0, regionOptions().findIndex((region) => region.id === regionUi.regionId));
+  els.regionMenu.hidden = false;
+  els.regionPicker.classList.add('is-open');
+  els.regionTrigger.setAttribute('aria-expanded', 'true');
+  renderRegionOptions();
+  els.regionFilter.focus({ preventScroll: true });
+}
+
+function closeRegionMenu({ focusTrigger = false } = {}) {
+  if (!regionUi.open) return;
+  regionUi.open = false;
+  els.regionMenu.hidden = true;
+  els.regionPicker.classList.remove('is-open');
+  els.regionTrigger.setAttribute('aria-expanded', 'false');
+  if (focusTrigger) els.regionTrigger.focus({ preventScroll: true });
+}
+
+function chooseRegion(regionId) {
+  regionUi.regionId = regionId;
+  closeRegionMenu({ focusTrigger: true });
+  cityUi.filter = '';
+  els.cityFilter.value = '';
+  if (!cityUi.open) openCityMenu();
+  else {
+    cityUi.active = Math.max(0, cityOptions().findIndex((city) => city.id === state.cityId));
+    renderCityOptions();
+  }
+  renderCityPicker();
 }
 
 function renderCityOptions() {
@@ -239,12 +305,13 @@ function renderCityPicker() {
   if (els.cityTrigger) els.cityTrigger.setAttribute('aria-label', `Ваш город: ${cityName()}. Изменить город`);
   const selectedRegion = regionUi.regionId ? state.regions.find((region) => region.id === regionUi.regionId) : null;
   if (els.cityMenuFoot) els.cityMenuFoot.textContent = selectedRegion ? selectedRegion.name : 'Россия · выберите область и город';
-  renderRegionSelect();
+  renderRegionPicker();
   renderCityOptions();
 }
 
 function openCityMenu() {
   if (!els.cityMenu || cityUi.open) return;
+  if (regionUi.open) closeRegionMenu();
   cityUi.open = true;
   cityUi.filter = '';
   els.cityFilter.value = '';
@@ -2006,17 +2073,43 @@ function bindEvents() {
     els.searchInput.focus();
     if (state.query) performSearch('', { scroll: false, fillInput: false });
   });
-  els.regionSelect?.addEventListener('change', () => {
-    regionUi.regionId = els.regionSelect.value;
-    cityUi.filter = '';
-    els.cityFilter.value = '';
-    if (!cityUi.open) {
-      openCityMenu();
-    } else {
-      cityUi.active = Math.max(0, cityOptions().findIndex((city) => city.id === state.cityId));
-      renderCityOptions();
+  els.regionTrigger.addEventListener('click', () => {
+    if (regionUi.open) closeRegionMenu();
+    else openRegionMenu();
+  });
+  els.regionTrigger.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      openRegionMenu();
     }
-    renderCityPicker();
+  });
+  els.regionFilter.addEventListener('input', () => {
+    regionUi.filter = els.regionFilter.value;
+    regionUi.active = 0;
+    renderRegionOptions();
+  });
+  els.regionFilter.addEventListener('keydown', (event) => {
+    const options = regionOptions();
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!options.length) return;
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      regionUi.active = (regionUi.active + step + options.length) % options.length;
+      renderRegionOptions();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const region = options[regionUi.active];
+      if (region) chooseRegion(region.id);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeRegionMenu({ focusTrigger: true });
+    } else if (event.key === 'Tab') {
+      closeRegionMenu();
+    }
+  });
+  els.regionList.addEventListener('click', (event) => {
+    const option = event.target.closest('.city-option');
+    if (option) chooseRegion(option.dataset.region || '');
   });
   els.cityTrigger.addEventListener('click', () => {
     if (cityUi.open) closeCityMenu();
@@ -2058,6 +2151,7 @@ function bindEvents() {
   });
   document.addEventListener('pointerdown', (event) => {
     if (cityUi.open && !els.cityPicker.contains(event.target)) closeCityMenu();
+    if (regionUi.open && !els.regionPicker.contains(event.target)) closeRegionMenu();
   });
 
   els.quickChips.addEventListener('click', (event) => {
@@ -2226,6 +2320,11 @@ function bindEvents() {
   els.modalBody.addEventListener('click', handleModalClick);
 
   document.addEventListener('keydown', (event) => {
+    if (regionUi.open && event.key === 'Escape') {
+      event.preventDefault();
+      closeRegionMenu({ focusTrigger: true });
+      return;
+    }
     if (cityUi.open && event.key === 'Escape') {
       event.preventDefault();
       closeCityMenu({ focusTrigger: true });
@@ -2288,8 +2387,9 @@ function cacheElements() {
     'liveQuery', 'liveList', 'liveTime', 'toast', 'navSources', 'navStatusDot', 'navFavorites',
     'favCount', 'navBasket', 'basketCount', 'productOverlay', 'productClose', 'productModal',
     'sourcesOverlay', 'sourcesClose', 'sourcesModalList', 'basketOverlay', 'basketClose',
-    'basketBody', 'basketFoot', 'brandCity', 'heroCity', 'footerCity', 'footerRegion', 'regionSelect', 'cityMenuFoot',
+    'basketBody', 'basketFoot', 'brandCity', 'heroCity', 'footerCity', 'footerRegion', 'cityMenuFoot',
     'cityPicker', 'cityTrigger', 'cityValue', 'cityMenu', 'cityFilter', 'cityList', 'cityEmpty',
+    'regionPicker', 'regionTrigger', 'regionValue', 'regionMenu', 'regionFilter', 'regionList', 'regionEmpty', 'regionMenuFoot',
   ];
   for (const id of ids) els[id] = document.getElementById(id);
   els.modalBody = document.getElementById('productModalBody');

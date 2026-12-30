@@ -572,41 +572,12 @@ img {
   margin: 0 6px 10px;
 }
 
-.region-select-wrap {
-  position: relative;
-  z-index: 21;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  height: 50px;
-  padding: 0 12px;
-  border-radius: 15px;
-  background: rgba(255, 253, 248, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 10px 26px rgba(12, 48, 36, 0.16);
-}
-
-.region-select-wrap:focus-within {
-  background: #fff;
-  box-shadow: 0 0 0 3px rgba(246, 196, 83, 0.65), 0 12px 30px rgba(12, 48, 36, 0.2);
-}
-
-.region-select {
-  appearance: none;
-  border: 0;
-  padding: 0 18px 0 0;
-  margin: 0;
+.region-picker .city-value {
   max-width: 240px;
-  background: transparent;
-  font: inherit;
-  font-size: 14.5px;
-  font-weight: 800;
-  line-height: 1.2;
-  color: var(--ink);
-  cursor: pointer;
-  outline: none;
-  text-overflow: ellipsis;
+}
+
+.region-picker .city-menu {
+  width: 340px;
 }
 
 .city-option-region {
@@ -3391,14 +3362,9 @@ img {
     display: none;
   }
 
-  .region-select-wrap {
+  .region-picker {
     flex: 1 1 100%;
     max-width: 100%;
-  }
-
-  .region-select {
-    max-width: none;
-    width: 100%;
   }
 
   .city-picker {
