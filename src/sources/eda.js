@@ -554,6 +554,7 @@ export async function searchEda(term, city) {
           badges: [],
           eta: null,
           addresses: new Set(),
+          coords: new Map(),
           shops: new Map(),
           viaMenu: false,
           viaFts: false,
@@ -561,6 +562,7 @@ export async function searchEda(term, city) {
         groups.set(key, group);
       }
       group.addresses.add(shopInfo.address);
+      if (Number.isFinite(shopInfo.lat) && Number.isFinite(shopInfo.lon)) group.coords.set(shopInfo.address, { lat: shopInfo.lat, lon: shopInfo.lon });
       if (!group.shops.has(def.slug)) group.shops.set(def.slug, { shopId, url: item.url, eta: item.eta });
       if (!group.image && item.image) group.image = item.image;
       if (!group.rating && item.rating) group.rating = item.rating;
@@ -593,6 +595,7 @@ export async function searchEda(term, city) {
       address: addresses[0],
       addresses,
       addressCount: addresses.length,
+      points: addresses.map((address) => ({ address, ...(group.coords.get(address) || {}) })).filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lon)),
       delivery: 'Яндекс Еда',
       eta: group.eta || null,
       url: shops[0].url,

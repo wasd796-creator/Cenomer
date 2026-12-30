@@ -87,6 +87,7 @@ const state = {
   activeTab: 'all',
   sort: 'discount',
   onlyDiscount: false,
+  storeFilter: '',
   visible: PAGE_STEP,
   favorites: new Map(),
   basket: [],
@@ -187,6 +188,16 @@ function cityName() {
 const cityUi = { open: false, filter: '', active: 0 };
 // Выбранная область в фильтре городов ('' — все регионы).
 const regionUi = { regionId: '', open: false, filter: '', active: 0 };
+const sortUi = { open: false, active: 0 };
+const storeUi = { query: '', tab: 'list' };
+const SORT_OPTIONS = [
+  { value: 'discount', label: 'Сначала выгодные' },
+  { value: 'unit_asc', label: 'Дешевле за кг / л' },
+  { value: 'price_asc', label: 'Сначала дешёвые' },
+  { value: 'price_desc', label: 'Сначала дорогие' },
+  { value: 'shops', label: 'Больше предложений' },
+  { value: 'name', label: 'По названию' },
+];
 
 function normalizeCityText(value) {
   return String(value || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
@@ -364,11 +375,64 @@ function setCity(cityId, { search = true } = {}) {
   if (!cityId || cityId === state.cityId) return;
   if (!state.cities.some((city) => city.id === cityId)) return;
   state.cityId = cityId;
+  state.storeFilter = '';
   regionUi.regionId = regionOfCity(cityId)?.id || '';
   try { localStorage.setItem(CITY_STORAGE_KEY, cityId); } catch { /* хранилище недоступно */ }
   applyCityText();
   renderCityPicker();
+  syncStoreButton();
   if (search) performSearch(state.query, { scroll: false, fillInput: false });
+}
+
+/* ---------- Сортировка: выпадающий список в стиле выбора города ---------- */
+
+function sortLabel() {
+  return SORT_OPTIONS.find((option) => option.value === state.sort)?.label || SORT_OPTIONS[0].label;
+}
+
+function renderSortOptions() {
+  if (!els.sortList) return;
+  if (sortUi.active >= SORT_OPTIONS.length) sortUi.active = Math.max(0, SORT_OPTIONS.length - 1);
+  els.sortList.innerHTML = SORT_OPTIONS.map((option, index) => {
+    const selected = option.value === state.sort;
+    const classes = ['city-option', selected ? 'is-selected' : '', index === sortUi.active ? 'is-active' : ''].filter(Boolean).join(' ');
+    return `<li class="${classes}" id="sortOpt-${esc(option.value)}" role="option" data-sort="${esc(option.value)}" aria-selected="${selected}"><span>${esc(option.label)}</span><svg class="city-option-check" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></li>`;
+  }).join('');
+  const active = SORT_OPTIONS[sortUi.active];
+  if (active) els.sortTrigger.setAttribute('aria-activedescendant', `sortOpt-${active.value}`);
+}
+
+function renderSortPicker() {
+  if (els.sortValue) els.sortValue.textContent = sortLabel();
+  renderSortOptions();
+}
+
+function openSortMenu() {
+  if (!els.sortMenu || sortUi.open) return;
+  sortUi.open = true;
+  sortUi.active = Math.max(0, SORT_OPTIONS.findIndex((option) => option.value === state.sort));
+  els.sortMenu.hidden = false;
+  els.sortPicker.classList.add('is-open');
+  els.sortTrigger.setAttribute('aria-expanded', 'true');
+  renderSortOptions();
+}
+
+function closeSortMenu() {
+  if (!sortUi.open) return;
+  sortUi.open = false;
+  els.sortMenu.hidden = true;
+  els.sortPicker.classList.remove('is-open');
+  els.sortTrigger.setAttribute('aria-expanded', 'false');
+}
+
+function chooseSort(value) {
+  if (!SORT_OPTIONS.some((option) => option.value === value)) return;
+  state.sort = value;
+  closeSortMenu();
+  renderSortPicker();
+  state.visible = PAGE_STEP;
+  renderResults();
+  els.sortTrigger.focus({ preventScroll: true });
 }
 
 function chainById(id) {
@@ -399,14 +463,35 @@ function miniChain(chain) {
 
 /* ---------- Избранное и корзина: поиск и сортировка ---------- */
 
-/** Товар без предложений сетей, скрытых в «Моих сетях» (цены и скидка пересчитываются по видимым). */
+function offerAddresses(offer) {
+  if (Array.isArray(offer?.addresses) && offer.addresses.length) return offer.addresses.filter(Boolean);
+  return offer?.address ? [offer.address] : [];
+}
+
+/** Товар без предложений скрытых сетей и (если выбран магазин) только по выбранному адресу. */
 function visibleProduct(product) {
   if (!product) return null;
-  if (!state.hiddenChains.size) return product;
+  const store = state.storeFilter;
+  if (!state.hiddenChains.size && !store) return product;
   const all = product.offers || [];
-  const offers = all.filter((offer) => !state.hiddenChains.has(offer.chain));
+  let offers = all.filter((offer) => !state.hiddenChains.has(offer.chain));
+  if (store) {
+    offers = offers
+      .filter((offer) => offerAddresses(offer).includes(store))
+      .map((offer) => {
+        const addresses = offerAddresses(offer).filter((address) => address === store);
+        if (addresses.length === (offer.addresses?.length || 1) && offer.address === store) return offer;
+        return {
+          ...offer,
+          address: addresses[0],
+          addresses,
+          addressCount: addresses.length,
+          shopIds: [`${store}|${offer.chain || offer.sourceId || offer.shopName}`],
+        };
+      });
+  }
   if (!offers.length) return null;
-  if (offers.length === all.length) return product;
+  if (offers.length === all.length && !store) return product;
   const sorted = offers.slice().sort((a, b) => a.price - b.price || discountOfOffer(b) - discountOfOffer(a) || String(a.shopName).localeCompare(String(b.shopName), 'ru'));
   const best = sorted[0];
   const chains = [];
@@ -926,6 +1011,14 @@ function emptyContent(allBase, chainFiltered, isFavTab) {
         actions: [{ label: 'К результатам поиска', action: 'allChains', primary: true }],
       };
     }
+    if (state.storeFilter && allBase.length === 0) {
+      return {
+        icon: ICONS.heart,
+        title: 'В выбранном магазине нет избранных товаров',
+        text: `По адресу «${shortAddress(state.storeFilter)}» среди избранного ничего нет. Выберите другой магазин или покажите все.`,
+        actions: [{ label: 'Все магазины', action: 'resetStore', primary: true }],
+      };
+    }
     return {
       tone: 'is-accent',
       icon: ICONS.heart,
@@ -936,6 +1029,14 @@ function emptyContent(allBase, chainFiltered, isFavTab) {
   }
   if (chainFiltered.length === 0) {
     if (allBase.length === 0) {
+      if (state.storeFilter) {
+        return {
+          icon: ICONS.pin,
+          title: 'В выбранном магазине ничего нет',
+          text: `По адресу «${shortAddress(state.storeFilter)}» в этой подборке нет подходящих товаров. Выберите другой магазин или покажите все.`,
+          actions: [{ label: 'Все магазины', action: 'resetStore', primary: true }],
+        };
+      }
       if (state.hiddenChains.size) {
         return {
           icon: ICONS.sliders,
@@ -1073,6 +1174,163 @@ function loadMore() {
 function syncDiscountButton() {
   els.discountToggle.classList.toggle('is-active', state.onlyDiscount);
   els.discountToggle.setAttribute('aria-pressed', String(state.onlyDiscount));
+}
+
+/* ---------- Фильтр по магазину: адрес или карта ---------- */
+
+let storeMap = null;
+let storeMarkers = null;
+
+function shortAddress(address) {
+  const city = cityName();
+  const escaped = city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return String(address || '').replace(new RegExp(`^${escaped}\\s*,\\s*`, 'i'), '');
+}
+
+/** Все адреса магазинов текущей выдачи: сети, число товаров и координаты (если источник их отдал). */
+function storeIndex() {
+  const map = new Map();
+  const products = [...(state.result?.products || []), ...state.favorites.values()];
+  for (const product of products) {
+    for (const offer of product.offers || []) {
+      if (state.hiddenChains.has(offer.chain)) continue;
+      const points = Array.isArray(offer.points) ? offer.points : [];
+      for (const address of offerAddresses(offer)) {
+        let entry = map.get(address);
+        if (!entry) {
+          entry = { address, offers: 0, products: new Set(), chains: new Set(), lat: null, lon: null };
+          map.set(address, entry);
+        }
+        entry.offers += 1;
+        entry.products.add(product.id);
+        if (offer.chain) entry.chains.add(offer.chain);
+        const point = points.find((item) => item.address === address);
+        if (point && Number.isFinite(point.lat) && Number.isFinite(point.lon)) {
+          entry.lat = point.lat;
+          entry.lon = point.lon;
+        }
+      }
+    }
+  }
+  return [...map.values()].sort((a, b) => a.address.localeCompare(b.address, 'ru'));
+}
+
+function filteredStores() {
+  const query = normalizeCityText(storeUi.query);
+  const all = storeIndex();
+  if (!query) return all;
+  return all.filter((store) => {
+    if (normalizeCityText(store.address).includes(query)) return true;
+    return [...store.chains].some((id) => normalizeCityText(chainById(id).name).includes(query));
+  });
+}
+
+function syncStoreButton() {
+  if (!els.storeToggle) return;
+  const active = Boolean(state.storeFilter);
+  els.storeToggle.classList.toggle('is-active', active);
+  els.storeToggle.setAttribute('aria-pressed', String(active));
+  els.storeToggleLabel.textContent = active ? shortAddress(state.storeFilter) : 'Выбрать магазин';
+  els.storeToggle.title = active ? `Магазин: ${state.storeFilter}. Нажмите, чтобы изменить` : 'Выбрать магазин по адресу или на карте';
+}
+
+function storeMetaText(store) {
+  const chainNames = [...store.chains].map((id) => chainById(id).name);
+  const shown = chainNames.slice(0, 3).join(', ');
+  const tail = chainNames.length > 3 ? ` +${chainNames.length - 3}` : '';
+  return `${store.products.size} ${plural(store.products.size, 'товар', 'товара', 'товаров')} · ${shown}${tail}`;
+}
+
+function renderStoreList() {
+  if (!els.storeList) return;
+  const stores = filteredStores();
+  els.storeList.innerHTML = stores.map((store) => {
+    const selected = store.address === state.storeFilter;
+    const chain = chainById([...store.chains][0]);
+    return `<button type="button" class="store-row${selected ? ' is-selected' : ''}" data-store-address="${esc(store.address)}" role="option" aria-selected="${selected}">
+      <span class="store-row-pin" style="background:${chainDotColor(chain)}" aria-hidden="true">${ICONS.pin}</span>
+      <span class="store-row-main"><strong>${esc(shortAddress(store.address))}</strong><span>${esc(storeMetaText(store))}</span></span>
+      ${selected ? `<svg class="store-row-check" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
+    </button>`;
+  }).join('');
+  els.storeEmpty.hidden = stores.length > 0;
+  els.storeReset.hidden = !state.storeFilter;
+}
+
+function renderStoreMap() {
+  if (!window.L || !els.storeMap) return;
+  if (!storeMap) {
+    storeMap = window.L.map(els.storeMap, { scrollWheelZoom: false });
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap',
+    }).addTo(storeMap);
+    storeMarkers = window.L.layerGroup().addTo(storeMap);
+  }
+  storeMarkers.clearLayers();
+  const stores = filteredStores().filter((store) => store.lat != null && store.lon != null);
+  const bounds = [];
+  for (const store of stores) {
+    const chain = chainById([...store.chains][0]);
+    const chainNames = [...store.chains].map((id) => chainById(id).name).join(', ');
+    const marker = window.L.circleMarker([store.lat, store.lon], {
+      radius: 9,
+      color: '#ffffff',
+      weight: 2,
+      fillColor: chainDotColor(chain),
+      fillOpacity: 1,
+    });
+    marker.bindPopup(`<div class="store-popup"><strong>${esc(shortAddress(store.address))}</strong><span>${esc(chainNames)}</span><button type="button" class="store-popup-btn" data-store-address="${esc(store.address)}">Выбрать магазин</button></div>`);
+    marker.addTo(storeMarkers);
+    bounds.push([store.lat, store.lon]);
+  }
+  if (bounds.length === 1) storeMap.setView(bounds[0], 15);
+  else if (bounds.length) storeMap.fitBounds(bounds, { padding: [26, 26], maxZoom: 15 });
+  else storeMap.setView([61, 96], 3);
+  els.storeMapEmpty.hidden = stores.length > 0;
+  els.storeReset.hidden = !state.storeFilter;
+  setTimeout(() => storeMap.invalidateSize(), 30);
+}
+
+function setStoreTab(tab) {
+  storeUi.tab = tab === 'map' ? 'map' : 'list';
+  const isMap = storeUi.tab === 'map';
+  els.storeTabList.classList.toggle('is-active', !isMap);
+  els.storeTabMap.classList.toggle('is-active', isMap);
+  els.storeTabList.setAttribute('aria-selected', String(!isMap));
+  els.storeTabMap.setAttribute('aria-selected', String(isMap));
+  els.storeListPane.hidden = isMap;
+  els.storeMapPane.hidden = !isMap;
+  if (isMap) renderStoreMap();
+  else renderStoreList();
+}
+
+function openStoreModal() {
+  storeUi.query = '';
+  els.storeSearch.value = '';
+  renderStoreList();
+  openOverlay(els.storeOverlay);
+  setStoreTab(storeUi.tab);
+}
+
+function selectStore(address) {
+  state.storeFilter = address || '';
+  state.visible = PAGE_STEP;
+  syncStoreButton();
+  closeOverlay();
+  renderTabs();
+  renderLive();
+  renderResults();
+  if (state.storeFilter) showToast(`Показаны товары магазина: ${shortAddress(state.storeFilter)}`);
+}
+
+function resetStoreFilter() {
+  state.storeFilter = '';
+  state.visible = PAGE_STEP;
+  syncStoreButton();
+  renderTabs();
+  renderLive();
+  renderResults();
 }
 
 /* ---------- Источники ---------- */
@@ -2044,6 +2302,8 @@ function handleEmptyClick(event) {
     renderResults();
   } else if (action === 'resetChains') {
     resetHiddenChains();
+  } else if (action === 'resetStore') {
+    resetStoreFilter();
   }
 }
 
@@ -2290,11 +2550,76 @@ function bindEvents() {
     renderResults();
   });
 
-  els.sortSelect.addEventListener('change', () => {
-    state.sort = els.sortSelect.value;
-    state.visible = PAGE_STEP;
-    renderResults();
-  });
+  if (els.sortTrigger) {
+    els.sortTrigger.addEventListener('click', () => {
+      if (sortUi.open) closeSortMenu();
+      else openSortMenu();
+    });
+    els.sortTrigger.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!sortUi.open) {
+          openSortMenu();
+          return;
+        }
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        sortUi.active = (sortUi.active + step + SORT_OPTIONS.length) % SORT_OPTIONS.length;
+        renderSortOptions();
+      } else if ((event.key === 'Enter' || event.key === ' ') && sortUi.open) {
+        event.preventDefault();
+        chooseSort(SORT_OPTIONS[sortUi.active]?.value);
+      } else if (event.key === 'Escape' && sortUi.open) {
+        event.preventDefault();
+        closeSortMenu();
+      } else if (event.key === 'Tab' && sortUi.open) {
+        closeSortMenu();
+      }
+    });
+    els.sortList.addEventListener('click', (event) => {
+      const option = event.target.closest('[data-sort]');
+      if (option) chooseSort(option.dataset.sort);
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (sortUi.open && !els.sortPicker.contains(event.target)) closeSortMenu();
+    });
+  }
+
+  if (els.storeToggle) {
+    els.storeToggle.addEventListener('click', () => {
+      if (state.activeOverlay === els.storeOverlay) closeOverlay();
+      else openStoreModal();
+    });
+    els.storeClose.addEventListener('click', closeOverlay);
+    els.storeOverlay.addEventListener('click', (event) => {
+      if (event.target === els.storeOverlay) closeOverlay();
+    });
+    els.storeTabList.addEventListener('click', () => setStoreTab('list'));
+    els.storeTabMap.addEventListener('click', () => setStoreTab('map'));
+    els.storeSearch.addEventListener('input', () => {
+      storeUi.query = els.storeSearch.value;
+      renderStoreList();
+    });
+    els.storeSearch.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const first = filteredStores()[0];
+        if (first) selectStore(first.address);
+      }
+    });
+    els.storeList.addEventListener('click', (event) => {
+      const row = event.target.closest('[data-store-address]');
+      if (row) selectStore(row.dataset.storeAddress);
+    });
+    els.storeMap.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-store-address]');
+      if (button) selectStore(button.dataset.storeAddress);
+    });
+    els.storeReset.addEventListener('click', () => {
+      resetStoreFilter();
+      closeOverlay();
+      els.storeToggle.focus({ preventScroll: true });
+    });
+  }
   els.discountToggle.addEventListener('click', () => {
     state.onlyDiscount = !state.onlyDiscount;
     syncDiscountButton();
@@ -2376,6 +2701,12 @@ function bindEvents() {
       }
       return;
     }
+    if (sortUi.open && event.key === 'Escape') {
+      event.preventDefault();
+      closeSortMenu();
+      els.sortTrigger.focus({ preventScroll: true });
+      return;
+    }
     if (regionUi.open && event.key === 'Escape') {
       event.preventDefault();
       closeRegionMenu({ focusTrigger: true });
@@ -2437,7 +2768,10 @@ function cacheElements() {
   const ids = [
     'searchForm', 'searchInput', 'searchClear', 'searchSubmit', 'quickChips', 'chainTabs',
     'myChainsBtn', 'myChainsCount', 'myChainsMenu', 'myChainsList', 'myChainsReset', 'shareBtn',
-    'results', 'resultsTitle', 'resultsMeta', 'discountToggle', 'sortSelect', 'refreshBtn',
+    'results', 'resultsTitle', 'resultsMeta', 'discountToggle', 'refreshBtn',
+    'sortPicker', 'sortTrigger', 'sortValue', 'sortMenu', 'sortList',
+    'storeToggle', 'storeToggleLabel', 'storeOverlay', 'storeClose', 'storeTabList', 'storeTabMap',
+    'storeReset', 'storeSearch', 'storeList', 'storeEmpty', 'storeListPane', 'storeMapPane', 'storeMap', 'storeMapEmpty',
     'notice', 'productGrid', 'loadMoreWrap', 'loadMoreBtn', 'loadMoreCount', 'emptyState',
     'sideBasketCount', 'basketPreview', 'sourcesUpdated', 'sourceList', 'sourcesMoreBtn',
     'liveQuery', 'liveList', 'liveTime', 'toast', 'navSources', 'navStatusDot', 'navFavorites',
@@ -2460,6 +2794,8 @@ function init() {
   renderBasketPreview();
   renderTabs();
   renderSources();
+  renderSortPicker();
+  syncStoreButton();
 
   const params = new URLSearchParams(window.location.search);
   const initialQuery = (params.get('q') || '').replace(/\s+/g, ' ').trim().slice(0, 80);

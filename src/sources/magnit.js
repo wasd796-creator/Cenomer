@@ -259,11 +259,13 @@ function groupOffers(storeItems) {
           rating: null,
           badges: [],
           addresses: new Set(),
+          coords: new Map(),
           codes: [],
         };
         groups.set(key, group);
       }
       group.addresses.add(store.address);
+      if (Number.isFinite(store.lat) && Number.isFinite(store.lon)) group.coords.set(store.address, { lat: store.lat, lon: store.lon });
       if (!group.codes.includes(store.code)) group.codes.push(store.code);
       if (!group.weight && item.weight) group.weight = item.weight;
       if (!group.image && item.image) group.image = item.image;
@@ -291,6 +293,7 @@ function groupOffers(storeItems) {
       address: addresses[0],
       addresses,
       addressCount: addresses.length,
+      points: addresses.map((address) => ({ address, ...(group.coords.get(address) || {}) })).filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lon)),
       delivery: group.delivery ? 'Магнит · доставка' : 'Магнит · самовывоз',
       eta: null,
       // Без seoCode часть карточек /product/<id> отдаёт 404 — ведём на полный адрес /product/<id>-<seoCode>.

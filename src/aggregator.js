@@ -29,7 +29,7 @@ const searchFlight = new SingleFlight();
 const SHARED_CATALOG_STORE = 'cenomer-catalog-cache';
 const SHARED_CATALOG_MAX_BYTES = 4.5 * 1024 * 1024;
 // Версия ключа: после изменения фильтра каталога старый кэш в Blobs не читается.
-const SHARED_CATALOG_VERSION = 'v4';
+const SHARED_CATALOG_VERSION = 'v5';
 
 function sharedCatalogKey(cityId) {
   return `${cityId}:${SHARED_CATALOG_VERSION}`;
