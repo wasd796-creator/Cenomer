@@ -1,0 +1,8 @@
+node_modules
+.tools
+*.exe
+*.bat
+*.tmp.mjs
+*.png
+README.md
+КАК ЗАПУСТИТЬ.txt

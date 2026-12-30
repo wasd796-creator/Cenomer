@@ -1,0 +1,31 @@
+{
+  "name": "Ценомер — цены магазинов Кемеровской области",
+  "short_name": "Ценомер",
+  "description": "Сравнение цен на продукты в Магните, Пятёрочке, Ленте, Чижике, Бегемаге, Монетке, Fix Price, О'КЕЙ, Галамарте и Яндекс Доставке.",
+  "lang": "ru",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFFDF8",
+  "theme_color": "#0F5C46",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

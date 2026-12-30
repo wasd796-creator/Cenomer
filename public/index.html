@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ценомер — цены магазинов Кемеровской области</title>
+  <meta name="description" content="Сравнение цен на продукты в Магните, Пятёрочке, Ленте, Чижике, Бегемаге, Монетке, Fix Price и Яндекс Доставке. Минимальная цена, скидки и адреса магазинов городов Кемеровской области.">
+  <meta name="theme-color" content="#0F5C46">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Ценомер">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#results">Перейти к результатам</a>
+
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner container">
+      <a class="brand" href="/" aria-label="Ценомер — на главную">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="40" height="40">
+            <rect width="40" height="40" rx="12" fill="#0F5C46"/>
+            <g transform="rotate(-10 20 20)">
+              <rect x="10" y="8.5" width="21" height="25" rx="5" fill="#F6C453"/>
+            </g>
+            <g transform="rotate(7 20 20)">
+              <rect x="9.5" y="9" width="22" height="24" rx="6" fill="#FFFDF8"/>
+              <path d="M17 29V16h4.4c2.7 0 4.4 1.6 4.4 4.1s-1.7 4.1-4.4 4.1H19.3V29H17Zm2.3-6.5h1.8c1.4 0 2.3-.7 2.3-2.3 0-1.5-.9-2.2-2.3-2.2h-1.8v4.5Z" fill="#0F5C46"/>
+            </g>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">ценомер</span>
+          <span class="brand-sub" id="brandCity">Кемерово</span>
+        </span>
+      </a>
+
+      <nav class="top-nav" aria-label="Навигация">
+        <button class="nav-btn" id="navSources" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="nav-label">Источники</span>
+          <span class="nav-dot" id="navStatusDot" aria-hidden="true"></span>
+        </button>
+        <button class="nav-btn" id="navFavorites" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21.2l7.8-7.8 1-1.1a5.5 5.5 0 0 0 0-7.7Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+          <span class="nav-label">Избранное</span>
+          <span class="count-badge" id="favCount">0</span>
+        </button>
+        <button class="nav-btn nav-basket" id="navBasket" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 8h14l-1.2 11.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9L5 8Zm4-1a3 3 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="nav-label">Список</span>
+          <span class="count-badge" id="basketCount">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-pattern" aria-hidden="true"></div>
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> Кемеровская область · <span id="heroCity">Кемерово</span> · живые цены магазинов и доставки</div>
+          <h1>Один товар —<br><span>все цены города</span></h1>
+          <p class="hero-lead">Сравнивайте стоимость продуктов в Магните, Ленте, Пятёрочке, Чижике, Бегемаге, Монетке, «Моей цене», Fix Price, О'КЕЙ, Галамарте и Яндекс Доставке. Внутри каждой карточки — цены по магазинам и адресам.</p>
+          <div class="hero-facts" aria-label="Коротко о сервисе">
+            <div class="fact"><strong>500+</strong><span>магазинов и адресов области</span></div>
+            <div class="fact"><strong>2–5 с</strong><span>на поиск по всем</span></div>
+            <div class="fact"><strong>0 ₽</strong><span>за использование</span></div>
+          </div>
+        </div>
+
+        <aside class="hero-live" aria-label="Лучшие предложения по текущей подборке">
+          <div class="live-head">
+            <span class="live-title"><span class="live-pulse" aria-hidden="true"></span> Лучшие цены сейчас</span>
+            <span class="live-query" id="liveQuery"></span>
+          </div>
+          <div class="live-list" id="liveList">
+            <div class="live-skeleton"><span class="sk sk-dot"></span><span class="sk sk-line w70"></span><span class="sk sk-line w20"></span></div>
+            <div class="live-skeleton"><span class="sk sk-dot"></span><span class="sk sk-line w60"></span><span class="sk sk-line w20"></span></div>
+            <div class="live-skeleton"><span class="sk sk-dot"></span><span class="sk sk-line w75"></span><span class="sk sk-line w20"></span></div>
+          </div>
+          <div class="live-foot">Цены обновляются при загрузке каталога и поиске · <span id="liveTime">—</span></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="search-zone">
+      <div class="container">
+        <div class="city-row">
+          <div class="city-picker" id="cityPicker">
+            <button type="button" class="city-trigger" id="cityTrigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="cityList">
+              <span class="city-trigger-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 21s7-5.7 7-11.3A7 7 0 0 0 5 9.7C5 15.3 12 21 12 21Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="9.6" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+              </span>
+              <span class="city-trigger-text">
+                <span class="city-picker-label">Ваш город</span>
+                <span class="city-value" id="cityValue">Кемерово</span>
+              </span>
+              <svg class="city-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="city-menu" id="cityMenu" hidden>
+              <div class="city-search">
+                <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.6-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <input id="cityFilter" type="text" role="combobox" aria-expanded="true" aria-controls="cityList" aria-autocomplete="list" aria-label="Поиск города" placeholder="Найти город…" autocomplete="off" spellcheck="false">
+              </div>
+              <ul class="city-list" id="cityList" role="listbox" aria-label="Города Кемеровской области"></ul>
+              <div class="city-empty" id="cityEmpty" hidden>Город не найден</div>
+              <div class="city-menu-foot">Кемеровская область — Кузбасс</div>
+            </div>
+          </div>
+          <span class="city-hint">Цены магазинов Кемеровской области — выберите свой город</span>
+        </div>
+        <form class="search-card" id="searchForm" role="search" autocomplete="off">
+          <div class="search-field">
+            <svg class="search-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.6-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <input id="searchInput" name="q" type="search" placeholder="Что ищем? Например, молоко, колбаса, напиток…" aria-label="Поиск товара" maxlength="80" enterkeyhint="search" autocomplete="off" spellcheck="false">
+            <button type="button" class="search-clear" id="searchClear" aria-label="Очистить поле" hidden>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <button type="submit" class="search-submit" id="searchSubmit">
+            <span>Найти цены</span>
+            <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </form>
+        <div class="quick-row">
+          <span class="quick-label">Часто ищут:</span>
+          <div class="quick-chips" id="quickChips"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="catalog-zone container" aria-label="Результаты поиска">
+      <div class="tabs-wrap">
+        <div class="tabs" id="chainTabs" role="tablist" aria-label="Магазины и доставка"></div>
+        <div class="my-chains">
+          <button class="my-chains-btn" id="myChainsBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="myChainsMenu" aria-label="Мои сети: скрыть ненужные сети" title="Мои сети: скрыть ненужные сети">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h7M15 7h5M4 12h2M10 12h10M4 17h9M17 17h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="13" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="8" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="15" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>
+            <span class="my-chains-label">Мои сети</span>
+            <span class="my-chains-count" id="myChainsCount" hidden></span>
+          </button>
+          <div class="my-chains-menu" id="myChainsMenu" hidden>
+            <div class="my-chains-head">Показывать сети</div>
+            <div class="my-chains-list" id="myChainsList"></div>
+            <div class="my-chains-foot">
+              <button type="button" class="link-btn" id="myChainsReset">Показать все</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="content-grid">
+        <div class="results-col" id="results">
+          <div class="toolbar" id="toolbar">
+            <div class="toolbar-info">
+              <h2 class="results-title" id="resultsTitle">Ищем предложения…</h2>
+              <div class="results-meta" id="resultsMeta"></div>
+            </div>
+            <div class="toolbar-actions">
+              <button class="filter-toggle" id="discountToggle" type="button" aria-pressed="false">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 13.5 13.5 20a2 2 0 0 1-2.8 0L4 13.3V4h9.3l6.7 6.7a2 2 0 0 1 0 2.8Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="8.6" cy="8.6" r="1.4" fill="currentColor"/></svg>
+                <span>Только со скидкой</span>
+              </button>
+              <label class="sort-control">
+                <span class="sort-label">Сортировка</span>
+                <select id="sortSelect" aria-label="Сортировка результатов">
+                  <option value="discount">Сначала выгодные</option>
+                  <option value="unit_asc">Дешевле за кг / л</option>
+                  <option value="price_asc">Сначала дешёвые</option>
+                  <option value="price_desc">Сначала дорогие</option>
+                  <option value="shops">Больше предложений</option>
+                  <option value="name">По названию</option>
+                </select>
+                <svg class="sort-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </label>
+              <button class="icon-btn" id="shareBtn" type="button" aria-label="Скопировать ссылку на подборку" title="Скопировать ссылку на подборку">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="6" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="17" cy="6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="17" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m8.3 10.7 6.4-3.4M8.3 13.3l6.4 3.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+              </button>
+              <button class="icon-btn" id="refreshBtn" type="button" aria-label="Обновить цены" title="Обновить цены заново">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="notice" id="notice" role="status" hidden></div>
+          <div class="product-grid" id="productGrid" aria-live="polite" aria-busy="true"></div>
+          <div class="load-more-wrap" id="loadMoreWrap" hidden>
+            <button class="btn-ghost load-more" id="loadMoreBtn" type="button">Показать ещё</button>
+            <span class="load-more-count" id="loadMoreCount"></span>
+          </div>
+          <div class="empty-state" id="emptyState" hidden></div>
+        </div>
+
+        <aside class="side-col" aria-label="Источники и список покупок">
+          <section class="side-card basket-card" id="basketCard">
+            <div class="side-head">
+              <h3>Мой список</h3>
+              <span class="side-badge" id="sideBasketCount">0</span>
+            </div>
+            <div id="basketPreview"></div>
+          </section>
+
+          <section class="side-card sources-card" id="sourcesPanel">
+            <div class="side-head">
+              <h3>Источники цен</h3>
+              <span class="updated" id="sourcesUpdated">—</span>
+            </div>
+            <div class="source-list" id="sourceList"></div>
+            <button class="link-btn" id="sourcesMoreBtn" type="button">Подробнее об источниках
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <p class="side-note">Цены берутся из открытых API и сайтов магазинов. Наличие и стоимость могут измениться — проверяйте перед заказом.</p>
+          </section>
+
+          <section class="side-card tips-card">
+            <h3>Как сравнивать</h3>
+            <ol class="tips-list">
+              <li><span>1</span><p>Листайте каталог или найдите товар — покажем минимальную цену среди магазинов.</p></li>
+              <li><span>2</span><p>Нажмите на карточку: внутри цены всех магазинов и адресов.</p></li>
+              <li><span>3</span><p>Добавьте нужное в список покупок — посчитаем итог.</p></li>
+            </ol>
+          </section>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="brand-name">ценомер</span>
+        <span class="footer-city"><span id="footerCity">Кемерово</span> · Кемеровская область · 2026</span>
+      </div>
+      <p>Сервис сравнения цен. Не является магазином и не продаёт товары. Данные принадлежат их правообладателям, актуальные цены и наличие уточняйте на сайтах продавцов.</p>
+    </div>
+  </footer>
+
+  <!-- Карточка товара: все предложения -->
+  <div class="overlay" id="productOverlay" hidden>
+    <div class="modal product-modal" id="productModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="productClose" type="button" aria-label="Закрыть окно сравнения цен">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+      <div class="product-modal-body" id="productModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Источники -->
+  <div class="overlay" id="sourcesOverlay" hidden>
+    <div class="modal modal-narrow sources-modal" role="dialog" aria-modal="true" aria-labelledby="sourcesModalTitle">
+      <button class="modal-close" id="sourcesClose" type="button" aria-label="Закрыть окно источников">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+      <div class="sources-modal-body">
+        <div class="pm-eyebrow">Прозрачность данных</div>
+        <h2 id="sourcesModalTitle">Откуда берутся цены</h2>
+        <p class="sources-intro">Ценомер собирает предложения из официальных API и открытых страниц магазинов, а затем объединяет одинаковые товары в одну карточку. Для каждого источника показываем честный статус: что работает сейчас, а что недоступно.</p>
+        <div class="source-list source-list-detailed" id="sourcesModalList"></div>
+        <div class="sources-notes">
+          <h3>Что важно знать</h3>
+          <ul>
+            <li><strong>Магнит</strong> — официальный API magnit.ru: все магазины «Магнит» и «Магнит Семейный» выбранного города; плюс доставка из магазинов Магнита через Яндекс Еду.</li>
+            <li><strong>Пятёрочка, Лента, Чижик, Монетка, «Моя цена», Fix Price, О'КЕЙ, Галамарт</strong> — цены и наличие через Яндекс Еду. Одинаковая цена по нескольким адресам показывается одним предложением со списком адресов. В режиме каталога (пустое поле поиска) загружаются верхние разделы меню и первые товары каждого раздела. Собственные сайты сетей закрыты защитой от автоматических запросов или не публикуют цены.</li>
+            <li><strong>Бегемаг</strong> — открытый онлайн-каталог: готовая еда, выпечка, десерты, бакалея и акция «Цена недели». Без поискового запроса показывается весь онлайн-каталог. Цена едина во всех универсамах сети; города с магазинами «Бегемаг» — Кемерово, Белово, Ленинск-Кузнецкий, Киселёвск и Берёзовский.</li>
+            <li><strong>Города</strong> — переключатель городов вверху страницы: Кемерово, Новокузнецк, Белово, Ленинск-Кузнецкий, Киселёвск, Прокопьевск, Междуреченск, Анжеро-Судженск, Берёзовский, Мыски, Осинники, Юрга, Топки, Полысаево, Калтан, Таштагол, Мариинск, Гурьевск, Тайга, Промышленная, Краснобродский. Набор магазинов зависит от города: если сети нет в справочнике Яндекс Еды или на сайте сети, источник помечается как недоступный с пояснением, что именно проверено.</li>
+            <li><strong>Самокат</strong> — сервис есть в Кемерове, но его сайт и API закрыты антибот-защитой (ServicePipe: 403 и CAPTCHA), открытого каталога и представительства в Яндекс Еде нет. Поэтому Самокат показан неактивной вкладкой, а его цены и адреса дарксторов в сравнении не участвуют.</li>
+            <li><strong>Яндекс Лавка</strong> — в Кемерово доставка недоступна; работают Яндекс Еда и магазины-партнёры.</li>
+            <li><strong>Ярче</strong> — интернет-магазин yarcheplus.ru прекратил работу 1 ноября 2026 года; сайты ярче.рф и акцииярче.рф публикуют только акции, а не полный каталог с ценами, поэтому сеть в сравнении не участвует.</li>
+          </ul>
+        </div>
+        <p class="side-note">Сервис не меняет и не придумывает цены: всё, что вы видите в карточках, взято из ответов источников на момент поиска.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Список покупок -->
+  <div class="overlay overlay-drawer" id="basketOverlay" hidden>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="basketTitle">
+      <div class="drawer-head">
+        <div>
+          <div class="pm-eyebrow">Покупки</div>
+          <h2 id="basketTitle">Мой список</h2>
+        </div>
+        <button class="modal-close drawer-close" id="basketClose" type="button" aria-label="Закрыть список покупок">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="drawer-body" id="basketBody"></div>
+      <div class="drawer-foot" id="basketFoot" hidden></div>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

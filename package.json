@@ -1,0 +1,21 @@
+{
+  "name": "kemerovo-prices",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ценомер — сравнение цен на продукты в магазинах городов Кемеровской области",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "refresh": "node scripts/refresh.js",
+    "check:filter": "node scripts/check-catalog-filter.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.49.0"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
+  }
+}

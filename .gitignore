@@ -1,0 +1,17 @@
+# dependencies
+node_modules/
+
+# local Netlify state
+.netlify/
+
+# local binaries & runtime (Windows launchers, tunnel, bundled node)
+.tools/
+*.exe
+*.bat
+
+# local data, logs, secrets
+.env
+.env.*
+*.log
+*.tmp.mjs
+.cenomer/
