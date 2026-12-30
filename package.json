@@ -1,9 +1,9 @@
 {
-  "name": "kemerovo-prices",
+  "name": "cenomer",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Ценомер — сравнение цен на продукты в магазинах городов Кемеровской области",
+  "description": "Ценомер — сравнение цен на продукты в магазинах городов России",
   "engines": {
     "node": ">=20"
   },

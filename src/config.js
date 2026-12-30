@@ -1,12 +1,15 @@
+import { REGIONS, CITY_SEED } from './cities-data.js';
+
 export const APP_NAME = 'Ценомер';
-export const REGION = 'Кемеровская область — Кузбасс';
+export const REGION = 'Россия';
 export const DEFAULT_CITY_ID = 'kemerovo';
+export const KEMEROVO_REGION_ID = 'kemerovskaya-oblast-kuzbass';
 
 /**
- * Города Кемеровской области, по которым собираются цены.
- * center — точка для запросов к Яндекс Еде; aliases — варианты написания в адресах магазинов.
+ * Города Кемеровской области с проверенными id, предложным падежом и точками FTS.
+ * Остальные города России добавляются ниже из справочника src/cities-data.js.
  */
-export const CITIES = [
+const KEMEROVO_CITIES = [
   {
     id: 'kemerovo', name: 'Кемерово', prepositional: 'Кемерове', aliases: ['Кемерово', 'Кемерово г'], center: { lat: 55.3547, lon: 86.0873 },
     ftsPoints: [
@@ -38,18 +41,44 @@ export const CITIES = [
   { id: 'tayga', name: 'Тайга', prepositional: 'Тайге', aliases: ['Тайга'], center: { lat: 56.062, lon: 85.621 }, ftsSpread: 0.025 },
   { id: 'promyshlennaya', name: 'Промышленная', prepositional: 'Промышленной', aliases: ['Промышленная'], center: { lat: 54.91, lon: 86.19 }, ftsSpread: 0.02 },
   { id: 'krasnobrodsky', name: 'Краснобродский', prepositional: 'Краснобродском', aliases: ['Краснобродский'], center: { lat: 54.16, lon: 86.44 }, ftsSpread: 0.02 },
-].map((city) => ({ ...city, ftsPoints: city.ftsPoints || buildFtsPoints(city.center, city.ftsSpread || 0.035) }));
+  { id: 'salair', name: 'Салаир', prepositional: 'Салаире', aliases: ['Салаир'], center: { lat: 54.2352, lon: 85.8031 }, ftsSpread: 0.025 },
+].map((city) => ({
+  ...city,
+  regionId: KEMEROVO_REGION_ID,
+  ftsPoints: city.ftsPoints || buildFtsPoints(city.center, city.ftsSpread || 0.035),
+}));
 
 function buildFtsPoints(center, d) {
   return [center, { lat: center.lat + d, lon: center.lon }, { lat: center.lat - d, lon: center.lon }, { lat: center.lat, lon: center.lon + d }, { lat: center.lat, lon: center.lon - d }];
 }
 
+/** Варианты написания для адресов магазинов: с «ё» и с «е». */
+function aliasesFor(name) {
+  const aliases = new Set([name]);
+  if (name.includes('ё')) aliases.add(name.replace(/ё/g, 'е'));
+  if (name.includes('е')) aliases.add(name.replace(/е/g, 'ё'));
+  return [...aliases];
+}
+
+export const CITIES = [
+  ...KEMEROVO_CITIES,
+  ...CITY_SEED.map((city) => {
+    const center = { lat: city.lat, lon: city.lon };
+    return { ...city, center, aliases: aliasesFor(city.name), prepositional: null, ftsPoints: buildFtsPoints(center, 0.035) };
+  }),
+];
+
 export const DEFAULT_CITY = CITIES[0];
 export const CITY = DEFAULT_CITY.name;
-export const CITY_LIST = CITIES.map(({ id, name }) => ({ id, name }));
+export const CITY_LIST = CITIES.map(({ id, name, regionId }) => ({ id, name, regionId }));
+export const REGION_LIST = REGIONS.map((region) => ({ ...region }));
 
 export function getCity(cityId) {
   return CITIES.find((city) => city.id === cityId) || null;
+}
+
+export function getRegion(regionId) {
+  return REGIONS.find((region) => region.id === regionId) || null;
 }
 
 export const PORT = Number(process.env.PORT) || 3210;
@@ -81,7 +110,7 @@ export const CHAINS = {
     soft: '#FDE8E9',
     kind: 'store',
     available: true,
-    sourceNote: 'Официальный API magnit.ru (все города области) + Яндекс Еда',
+    sourceNote: 'Официальный API magnit.ru (вся Россия) + Яндекс Еда',
   },
   pyaterochka: {
     id: 'pyaterochka',
@@ -201,7 +230,7 @@ export const CHAINS = {
     soft: '#FFECE4',
     kind: 'delivery',
     available: false,
-    sourceNote: 'Работает в Кемерове, но сайт и API закрыты антибот-защитой — цены и адреса недоступны',
+    sourceNote: 'Сайт и API закрыты антибот-защитой — цены и адреса недоступны',
   },
 };
 
@@ -329,7 +358,7 @@ export const INITIAL_SOURCES = [
     chain: 'samokat',
     channel: 'samokat.ru',
     status: 'unavailable',
-    message: 'Сервис работает в Кемерове, но сайт и API закрыты антибот-защитой ServicePipe (403 даже для обычного Chrome), открытого каталога нет — защиту не обходим, цены и адреса дарксторов не подключаются',
+    message: 'Сайт и API закрыты антибот-защитой ServicePipe (403 даже для обычного Chrome), открытого каталога нет — защиту не обходим, цены и адреса дарксторов не подключаются',
     offers: null,
     updatedAt: null,
   },
@@ -339,7 +368,7 @@ export const INITIAL_SOURCES = [
     chain: null,
     channel: 'lavka.yandex.ru',
     status: 'unavailable',
-    message: 'Доставка по проверенным адресам недоступна — используем Яндекс Еду',
+    message: 'Отдельного открытого каталога нет — магазины Лавки ищем через Яндекс Еду',
     offers: null,
     updatedAt: null,
   },

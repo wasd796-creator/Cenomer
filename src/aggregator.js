@@ -8,7 +8,9 @@ import {
   INITIAL_SOURCES,
   LIMITS,
   POPULAR_QUERIES,
+  REGION_LIST,
   getCity,
+  getRegion,
 } from './config.js';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { TTLCache, SingleFlight } from './cache.js';
@@ -102,9 +104,9 @@ function pluralRu(n, one, few, many) {
   return many;
 }
 
-/** «в Кемерове», «в Новокузнецке» — предложный падеж названия города. */
+/** «в Кемерове», «в Новокузнецке»; для городов без проверенного падежа — «в городе Томск». */
 function inCity(city) {
-  return `в ${city.prepositional || city.name}`;
+  return city.prepositional ? `в ${city.prepositional}` : `в городе ${city.name}`;
 }
 
 function InCity(city) {
@@ -455,15 +457,22 @@ export async function searchAll(rawQuery, { fresh = false, cityId = DEFAULT_CITY
   });
 }
 
-/** Метаданные для интерфейса: города, магазины, подсказки, статусы источников. */
+/** Метаданные для интерфейса: регионы и города, магазины, подсказки, статусы источников. */
 export function getMeta(cityId = DEFAULT_CITY_ID) {
   const city = getCity(cityId) || DEFAULT_CITY;
+  const region = getRegion(city.regionId);
   return {
     appName: APP_NAME,
     city: city.name,
     cityId: city.id,
+    regionId: city.regionId || null,
+    region: region?.name || REGION,
     defaultCityId: DEFAULT_CITY_ID,
     cities: CITY_LIST,
+    regions: REGION_LIST.map((item) => ({
+      ...item,
+      cities: CITY_LIST.filter((entry) => entry.regionId === item.id).map(({ id, name }) => ({ id, name })),
+    })),
     popularQueries: POPULAR_QUERIES,
     chains: CHAIN_LIST,
     delivery: (({ soft, ...rest }) => rest)(CHAINS.eda),

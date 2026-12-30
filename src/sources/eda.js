@@ -22,6 +22,28 @@ const EDA_HEADERS = {
 const shopInfoCache = new TTLCache({ ttlMs: LIMITS.edaShopInfoTtlMs, max: 80 });
 const shopInfoFlight = new SingleFlight();
 
+// Для городов вне Кемеровской области магазины наших сетей ищутся через FTS Яндекс Еды по слагу бренда.
+const BRAND_CHAINS = {
+  paterocka: { chain: 'pyaterochka', label: 'Пятёрочка' },
+  pyaterochka: { chain: 'pyaterochka', label: 'Пятёрочка' },
+  lenta_onlajn: { chain: 'lenta', label: 'Супер Лента' },
+  lenta: { chain: 'lenta', label: 'Гипер Лента' },
+  cizik: { chain: 'chizhik', label: 'Чижик' },
+  magnit_celevaya: { chain: 'magnit', label: 'Магнит' },
+  magnit_semejnyj_celevaya: { chain: 'magnit', label: 'Магнит Семейный' },
+  monetka_ritejl: { chain: 'monetka', label: 'Монетка' },
+  moya_cena: { chain: 'moya_cena', label: 'Моя цена' },
+  fix_price: { chain: 'fix_price', label: 'Fix Price' },
+  okej_new: { chain: 'okej', label: "О'КЕЙ" },
+  okej: { chain: 'okej', label: "О'КЕЙ" },
+  galamart: { chain: 'galamart', label: 'Галамарт' },
+};
+const DISCOVERY_TERMS = ['молоко', 'продукты'];
+const SHOPS_PER_CHAIN = 2;
+const MAX_DYNAMIC_SHOPS = 18;
+const cityShopsCache = new TTLCache({ ttlMs: LIMITS.edaShopInfoTtlMs, max: 120 });
+const cityShopsFlight = new SingleFlight();
+
 // Данные из последних FTS-ответов: время доставки и web-ссылка на поиск в магазине.
 const etaBySlug = new Map();
 const linkBySlug = new Map();
@@ -130,7 +152,7 @@ async function fetchFtsAt(point, term) {
 }
 
 /** Полнотекстовый поиск по нескольким точкам города; результаты сводятся к нашим магазинам. */
-async function fetchFts(term, city) {
+async function fetchFts(term, city, shopBySlug = SHOP_BY_SLUG) {
   const points = city.ftsPoints;
   const outcomes = await Promise.allSettled(points.map((point) => fetchFtsAt(point, term)));
   const places = new Map();
@@ -143,7 +165,7 @@ async function fetchFts(term, city) {
     }
     for (const place of outcome.value) {
       if (!place?.slug) continue;
-      const def = SHOP_BY_SLUG.get(place.slug);
+      const def = shopBySlug.get(place.slug);
       if (!def) continue; // другие сети и форматы нам не нужны
       // Ключи — канонические слаги, даже если полнотекстовый поиск вернул алиас.
       if (place.delivery?.text && !etaBySlug.has(def.slug)) etaBySlug.set(def.slug, place.delivery.text);
@@ -326,6 +348,49 @@ function normalizeFtsItem(item, def, shopInfo, term) {
   };
 }
 
+/** Магазины наших сетей в городе вне Кемеровской области: поиск по брендам через FTS у центра города. */
+async function discoverShops(city) {
+  const cached = cityShopsCache.get(city.id);
+  if (cached) return cached;
+
+  return cityShopsFlight.run(city.id, async () => {
+    const points = city.ftsPoints;
+    const jobs = points.flatMap((point) => DISCOVERY_TERMS.map(async (term) => {
+      try {
+        return await fetchFtsAt(point, term);
+      } catch {
+        return [];
+      }
+    }));
+    const outcomes = await Promise.all(jobs);
+    const found = new Map();
+    const perChain = {};
+    for (const places of outcomes) {
+      for (const place of places) {
+        if (!place?.slug || found.has(place.slug)) continue;
+        const meta = BRAND_CHAINS[place.brand?.slug];
+        if (!meta) continue;
+        if ((perChain[meta.chain] || 0) >= SHOPS_PER_CHAIN || found.size >= MAX_DYNAMIC_SHOPS) continue;
+        perChain[meta.chain] = (perChain[meta.chain] || 0) + 1;
+        found.set(place.slug, {
+          slug: place.slug,
+          chain: meta.chain,
+          label: cleanSpaces(place.title) || meta.label,
+          brandSlug: place.brand?.slug || meta.chain,
+          city: city.name,
+          address: '',
+          lat: city.center.lat,
+          lon: city.center.lon,
+          dynamic: true,
+        });
+      }
+    }
+    const defs = [...found.values()];
+    if (defs.length) cityShopsCache.set(city.id, defs);
+    return defs;
+  });
+}
+
 /**
  * Поиск по всем магазинам-партнёрам Яндекс Еды в выбранном городе.
  * Предложения, совпадающие по сети, названию, цене и условиям, объединяются
@@ -333,15 +398,21 @@ function normalizeFtsItem(item, def, shopInfo, term) {
  * Возвращает { offers, shopResults, chainCounts, errors, ftsError, noShops }.
  */
 export async function searchEda(term, city) {
-  const shops = EDA_SHOPS.filter((def) => def.city === city.name);
+  const staticShops = EDA_SHOPS.filter((def) => def.city === city.name);
+  const dynamic = !staticShops.length;
+  const shops = dynamic ? await discoverShops(city) : staticShops;
   if (!shops.length) {
     return { offers: [], shopResults: [], chainCounts: {}, errors: [], ftsError: null, noShops: true };
   }
+  // Для динамически найденных магазинов сопоставляем ответы FTS только с ними.
+  const shopBySlug = dynamic
+    ? new Map(shops.flatMap((def) => [[def.slug, def], ...(def.aliases || []).map((alias) => [alias, def])]))
+    : SHOP_BY_SLUG;
   const catalogMode = !cleanSpaces(term);
   // Информацию о магазинах запрашиваем пулом, а не сотней одновременных запросов:
   // иначе Яндекс Еда отвечает 403 на последующие запросы разделов каталога.
   const [fts, shopInfoOutcomes] = await Promise.all([
-    catalogMode ? Promise.resolve({ places: new Map(), errors: [], pointsCount: 0 }) : fetchFts(term, city),
+    catalogMode ? Promise.resolve({ places: new Map(), errors: [], pointsCount: 0 }) : fetchFts(term, city, shopBySlug),
     runPool(shops, MENU_CONCURRENCY, (def) => fetchShopInfo(def)),
   ]);
   const shopInfos = shopInfoOutcomes.map((outcome) => outcome.value);

@@ -13,15 +13,13 @@ const MAGNIT_HEADERS = {
   'X-Device-ID': '7c1f4a62-9d3b-4e58-a2f1-6b0c8d9e1f23',
 };
 
-// Кемеровская область целиком и немного соседних регионов: магазины фильтруются по городу.
-const GEO_BOX = {
-  typeName: 'box',
-  leftTopPoint: { latitude: 56.95, longitude: 84.4 },
-  rightBottomPoint: { latitude: 51.4, longitude: 89.6 },
-};
-
+// Квадрат вокруг центра города: магазины фильтруются по названию города в адресе.
+const GEO_RADIUS = 0.3;
 const STORE_PAGE_SIZE = 50;
-const STORE_MAX_PAGES = 15;
+const STORE_MAX_PAGES = 8;
+// shortcut: поиск по каждому магазину — отдельный запрос; в крупных городах магазинов сотни,
+// поэтому берём ближайшие к центру (с доставкой в приоритете). При необходимости лимит поднимается.
+const MAX_STORES_PER_CITY = 60;
 const SEARCH_CONCURRENCY = 10;
 
 // Резервные описания на случай недоступности справочника магазинов (включая Химиков, 19 и 43).
@@ -38,18 +36,20 @@ const FALLBACK_STORES = [
   { code: '427401', name: 'Магнит', address: 'Кемерово, проспект Химиков, д 43', lat: 55.345241, lon: 86.184853, delivery: true },
 ];
 
-const storesCache = new TTLCache({ ttlMs: LIMITS.magnitStoresTtlMs, max: 1 });
+const storesCache = new TTLCache({ ttlMs: LIMITS.magnitStoresTtlMs, max: 120 });
 const storesFlight = new SingleFlight();
 
-function escapeRegExp(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function normalizePart(value) {
+  return String(value || '').trim().toLowerCase().replace(/ё/g, 'е');
 }
 
-/** Магазин относится к самому городу (а не к району/посёлку/селу области). */
+/** Магазин относится к самому городу: одна из частей адреса — название города («г Казань», «Москва г», «Казань»). */
 function isCityStore(rawAddress, city) {
-  const address = String(rawAddress || '').replace(/^Кемеровская область\s*[-—]\s*Кузбасс\s*,\s*/i, '');
-  if (/муниципальный округ|муниципальный район|кемеровский район|село|деревня|посёлок|пгт/i.test(address)) return false;
-  return city.aliases.some((alias) => new RegExp(`^(?:г\\.?\\s*|город\\s+)?${escapeRegExp(alias)}\\s*(?:,|$)`, 'i').test(address));
+  const aliases = city.aliases.map(normalizePart);
+  return String(rawAddress || '').split(',').some((part) => {
+    const cleaned = normalizePart(part).replace(/^(?:г\.?\s+|город\s+)/, '').replace(/\s+г\.?$/, '').trim();
+    return aliases.includes(cleaned);
+  });
 }
 
 function storeNameFor(store, fallback) {
@@ -58,12 +58,20 @@ function storeNameFor(store, fallback) {
   return 'Магнит';
 }
 
-async function fetchStoresPage(offset) {
+async function fetchStoresPage(city, offset) {
+  const { lat, lon } = city.center;
   const json = await fetchJson(`${MAGNIT_BASE}/webgate/v1/stores-facade/search/detail`, {
     method: 'POST',
     headers: MAGNIT_HEADERS,
     body: JSON.stringify({
-      filters: { geo: GEO_BOX, storeTypeListV2: ['MM', 'ME'] },
+      filters: {
+        geo: {
+          typeName: 'box',
+          leftTopPoint: { latitude: lat + GEO_RADIUS, longitude: lon - GEO_RADIUS },
+          rightBottomPoint: { latitude: lat - GEO_RADIUS, longitude: lon + GEO_RADIUS },
+        },
+        storeTypeListV2: ['MM', 'ME'],
+      },
       pagination: { offset, size: STORE_PAGE_SIZE },
       sorting: { sortBy: 'SORT_BY_CITY', sortType: 'SORT_TYPE_ASC' },
     }),
@@ -74,15 +82,15 @@ async function fetchStoresPage(offset) {
   return Array.isArray(json?.data) ? json.data : [];
 }
 
-async function loadStores() {
-  const cached = storesCache.get('stores');
+async function loadStoresForCity(city) {
+  const cached = storesCache.get(city.id);
   if (cached) return cached;
 
-  return storesFlight.run('stores', async () => {
+  return storesFlight.run(city.id, async () => {
     try {
       const byCode = new Map();
       for (let page = 0, offset = 0; page < STORE_MAX_PAGES; page += 1) {
-        const data = await fetchStoresPage(offset);
+        const data = await fetchStoresPage(city, offset);
         for (const store of data) {
           const code = String(store?.externalId?.storeCode || '');
           if (code) byCode.set(code, store);
@@ -96,6 +104,7 @@ async function loadStores() {
         const code = String(store?.externalId?.storeCode || '');
         const type = store.storeTypeV2;
         if (!code || (type !== 'MM' && type !== 'ME')) continue;
+        if (!isCityStore(store.address, city)) continue;
         const types = Array.isArray(store.deliveryTypeList) ? store.deliveryTypeList : [];
         const delivery = types.includes('DELIVERY_TYPE_DELIVERY');
         const pickup = types.includes('DELIVERY_TYPE_PICKUP');
@@ -115,21 +124,25 @@ async function loadStores() {
       }
       if (!stores.length) throw new Error('магазины не найдены в справочнике');
       const result = { stores, error: null };
-      storesCache.set('stores', result);
+      storesCache.set(city.id, result);
       return result;
     } catch (error) {
-      const stores = FALLBACK_STORES.map((store) => ({ ...store, rawAddress: store.address, fromFallback: true }));
+      // Резервный список адресов есть только для Кемерова.
+      const stores = city.id === 'kemerovo' ? FALLBACK_STORES.map((store) => ({ ...store, rawAddress: store.address, fromFallback: true })) : [];
       return { stores, error: error.message || 'справочник магазинов недоступен' };
     }
   });
 }
 
-/** Магазины выбранного города; резервный список есть только для Кемерова. */
-function storesForCity(allStores, city) {
-  return allStores.filter((store) => {
-    if (store.fromFallback) return city.id === 'kemerovo';
-    return isCityStore(store.rawAddress, city);
-  });
+/** Магазины выбранного города: ближайшие к центру (с доставкой в приоритете), не больше лимита. */
+function storesForCity(stores, city) {
+  const distance = (store) => (store.lat == null || store.lon == null
+    ? Infinity
+    : (store.lat - city.center.lat) ** 2 + ((store.lon - city.center.lon) * Math.cos((city.center.lat * Math.PI) / 180)) ** 2);
+  return stores
+    .slice()
+    .sort((a, b) => Number(b.delivery) - Number(a.delivery) || distance(a) - distance(b))
+    .slice(0, MAX_STORES_PER_CITY);
 }
 
 function measureLabel(name) {
@@ -305,8 +318,8 @@ function groupOffers(storeItems) {
  * Возвращает { offers, storeResults, errors, storesError, noStores }.
  */
 export async function searchMagnit(term, city) {
-  const { stores: allStores, error: storesError } = await loadStores();
-  const activeStores = storesForCity(allStores, city).filter((store) => store.delivery || store.pickup);
+  const { stores: allStores, error: storesError } = await loadStoresForCity(city);
+  const activeStores = storesForCity(allStores, city);
   if (!activeStores.length) {
     return { offers: [], storeResults: [], errors: storesError ? [`справочник магазинов: ${storesError}`] : [], storesError: storesError || null, noStores: true };
   }

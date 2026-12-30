@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ценомер — цены магазинов Кемеровской области</title>
-  <meta name="description" content="Сравнение цен на продукты в Магните, Пятёрочке, Ленте, Чижике, Бегемаге, Монетке, Fix Price и Яндекс Доставке. Минимальная цена, скидки и адреса магазинов городов Кемеровской области.">
+  <title>Ценомер — цены магазинов России</title>
+  <meta name="description" content="Сравнение цен на продукты в Магните, Пятёрочке, Ленте, Чижике, Бегемаге, Монетке, Fix Price и Яндекс Доставке. Минимальная цена, скидки и адреса магазинов в городах России.">
   <meta name="theme-color" content="#0F5C46">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Ценомер">
@@ -62,11 +62,11 @@
       <div class="hero-pattern" aria-hidden="true"></div>
       <div class="container hero-inner">
         <div class="hero-copy">
-          <div class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> Кемеровская область · <span id="heroCity">Кемерово</span> · живые цены магазинов и доставки</div>
+          <div class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> Россия · <span id="heroCity">Кемерово</span> · живые цены магазинов и доставки</div>
           <h1>Один товар —<br><span>все цены города</span></h1>
           <p class="hero-lead">Сравнивайте стоимость продуктов в Магните, Ленте, Пятёрочке, Чижике, Бегемаге, Монетке, «Моей цене», Fix Price, О'КЕЙ, Галамарте и Яндекс Доставке. Внутри каждой карточки — цены по магазинам и адресам.</p>
           <div class="hero-facts" aria-label="Коротко о сервисе">
-            <div class="fact"><strong>500+</strong><span>магазинов и адресов области</span></div>
+            <div class="fact"><strong>1100+</strong><span>городов России в справочнике</span></div>
             <div class="fact"><strong>2–5 с</strong><span>на поиск по всем</span></div>
             <div class="fact"><strong>0 ₽</strong><span>за использование</span></div>
           </div>
@@ -90,6 +90,10 @@
     <section class="search-zone">
       <div class="container">
         <div class="city-row">
+          <label class="region-select-wrap">
+            <span class="city-picker-label">Область / регион</span>
+            <select class="region-select" id="regionSelect" aria-label="Выбрать область или регион"></select>
+          </label>
           <div class="city-picker" id="cityPicker">
             <button type="button" class="city-trigger" id="cityTrigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="cityList">
               <span class="city-trigger-icon" aria-hidden="true">
@@ -106,12 +110,12 @@
                 <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.6-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                 <input id="cityFilter" type="text" role="combobox" aria-expanded="true" aria-controls="cityList" aria-autocomplete="list" aria-label="Поиск города" placeholder="Найти город…" autocomplete="off" spellcheck="false">
               </div>
-              <ul class="city-list" id="cityList" role="listbox" aria-label="Города Кемеровской области"></ul>
+              <ul class="city-list" id="cityList" role="listbox" aria-label="Города России"></ul>
               <div class="city-empty" id="cityEmpty" hidden>Город не найден</div>
-              <div class="city-menu-foot">Кемеровская область — Кузбасс</div>
+              <div class="city-menu-foot" id="cityMenuFoot">Россия · выберите область и город</div>
             </div>
           </div>
-          <span class="city-hint">Цены магазинов Кемеровской области — выберите свой город</span>
+          <span class="city-hint">Цены магазинов России — выберите область и город</span>
         </div>
         <form class="search-card" id="searchForm" role="search" autocomplete="off">
           <div class="search-field">
@@ -232,7 +236,7 @@
     <div class="container footer-inner">
       <div class="footer-brand">
         <span class="brand-name">ценомер</span>
-        <span class="footer-city"><span id="footerCity">Кемерово</span> · Кемеровская область · 2026</span>
+        <span class="footer-city"><span id="footerCity">Кемерово</span> · <span id="footerRegion">Кемеровская область — Кузбасс</span> · Россия · 2026</span>
       </div>
       <p>Сервис сравнения цен. Не является магазином и не продаёт товары. Данные принадлежат их правообладателям, актуальные цены и наличие уточняйте на сайтах продавцов.</p>
     </div>

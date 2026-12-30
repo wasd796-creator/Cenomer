@@ -62,6 +62,7 @@ const state = {
   chains: FALLBACK_CHAINS.map((chain) => ({ ...chain })),
   popularQueries: DEFAULT_QUERIES.slice(),
   cities: DEFAULT_CITIES.slice(),
+  regions: [],
   cityId: 'kemerovo',
   defaultCityId: 'kemerovo',
   meta: null,
@@ -170,25 +171,55 @@ function cityName() {
 }
 
 const cityUi = { open: false, filter: '', active: 0 };
+// Выбранная область в фильтре городов ('' — все регионы).
+const regionUi = { regionId: '' };
 
 function normalizeCityText(value) {
   return String(value || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
 }
 
+function regionOfCity(cityId) {
+  return state.regions.find((region) => (region.cities || []).some((city) => city.id === cityId)) || null;
+}
+
+function regionName() {
+  return regionOfCity(state.cityId)?.name || state.meta?.region || 'Россия';
+}
+
 function cityOptions() {
+  const region = regionUi.regionId ? state.regions.find((item) => item.id === regionUi.regionId) : null;
+  const pool = region ? region.cities || [] : state.cities;
   const query = normalizeCityText(cityUi.filter);
-  if (!query) return state.cities;
-  return state.cities.filter((city) => normalizeCityText(city.name).includes(query));
+  if (!query) return pool;
+  return pool.filter((city) => {
+    if (normalizeCityText(city.name).includes(query)) return true;
+    if (region) return false;
+    const name = regionOfCity(city.id)?.name;
+    return name ? normalizeCityText(name).includes(query) : false;
+  });
+}
+
+function renderRegionSelect() {
+  if (!els.regionSelect) return;
+  if (els.regionSelect.options.length !== state.regions.length + 1) {
+    els.regionSelect.innerHTML = `<option value="">Все регионы</option>${state.regions
+      .map((region) => `<option value="${esc(region.id)}">${esc(region.name)}</option>`)
+      .join('')}`;
+  }
+  if (regionUi.regionId && !state.regions.some((region) => region.id === regionUi.regionId)) regionUi.regionId = '';
+  els.regionSelect.value = regionUi.regionId;
 }
 
 function renderCityOptions() {
   if (!els.cityList) return;
   const options = cityOptions();
   if (cityUi.active >= options.length) cityUi.active = Math.max(0, options.length - 1);
+  const showRegion = !regionUi.regionId;
   els.cityList.innerHTML = options.map((city, index) => {
     const selected = city.id === state.cityId;
     const classes = ['city-option', selected ? 'is-selected' : '', index === cityUi.active ? 'is-active' : ''].filter(Boolean).join(' ');
-    return `<li class="${classes}" id="cityOpt-${esc(city.id)}" role="option" data-city="${esc(city.id)}" aria-selected="${selected}"><span>${esc(city.name)}</span><svg class="city-option-check" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></li>`;
+    const region = showRegion ? regionOfCity(city.id)?.name : '';
+    return `<li class="${classes}" id="cityOpt-${esc(city.id)}" role="option" data-city="${esc(city.id)}" aria-selected="${selected}"><span>${esc(city.name)}${region ? `<span class="city-option-region"> · ${esc(region)}</span>` : ''}</span><svg class="city-option-check" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></li>`;
   }).join('');
   els.cityEmpty.hidden = options.length > 0;
   const active = options[cityUi.active];
@@ -206,6 +237,9 @@ function renderCityOptions() {
 function renderCityPicker() {
   if (els.cityValue) els.cityValue.textContent = cityName();
   if (els.cityTrigger) els.cityTrigger.setAttribute('aria-label', `Ваш город: ${cityName()}. Изменить город`);
+  const selectedRegion = regionUi.regionId ? state.regions.find((region) => region.id === regionUi.regionId) : null;
+  if (els.cityMenuFoot) els.cityMenuFoot.textContent = selectedRegion ? selectedRegion.name : 'Россия · выберите область и город';
+  renderRegionSelect();
   renderCityOptions();
 }
 
@@ -214,7 +248,7 @@ function openCityMenu() {
   cityUi.open = true;
   cityUi.filter = '';
   els.cityFilter.value = '';
-  cityUi.active = Math.max(0, state.cities.findIndex((city) => city.id === state.cityId));
+  cityUi.active = Math.max(0, cityOptions().findIndex((city) => city.id === state.cityId));
   els.cityMenu.hidden = false;
   els.cityPicker.classList.add('is-open');
   els.cityTrigger.setAttribute('aria-expanded', 'true');
@@ -241,13 +275,15 @@ function applyCityText() {
   if (els.brandCity) els.brandCity.textContent = name;
   if (els.heroCity) els.heroCity.textContent = name;
   if (els.footerCity) els.footerCity.textContent = name;
-  document.title = `Ценомер — цены магазинов: ${name} и другие города Кемеровской области`;
+  if (els.footerRegion) els.footerRegion.textContent = regionName();
+  document.title = `Ценомер — цены магазинов: ${name} и другие города России`;
 }
 
 function setCity(cityId, { search = true } = {}) {
   if (!cityId || cityId === state.cityId) return;
   if (!state.cities.some((city) => city.id === cityId)) return;
   state.cityId = cityId;
+  regionUi.regionId = regionOfCity(cityId)?.id || '';
   try { localStorage.setItem(CITY_STORAGE_KEY, cityId); } catch { /* хранилище недоступно */ }
   applyCityText();
   renderCityPicker();
@@ -1717,8 +1753,10 @@ async function loadMeta(requestedCityId) {
     if (Array.isArray(meta.popularQueries) && meta.popularQueries.length) state.popularQueries = meta.popularQueries.slice();
     if (Array.isArray(meta.sources)) state.sources = meta.sources;
     if (Array.isArray(meta.cities) && meta.cities.length) state.cities = meta.cities.slice();
+    if (Array.isArray(meta.regions)) state.regions = meta.regions.map((region) => ({ ...region, cities: Array.isArray(region.cities) ? region.cities.slice() : [] }));
     if (meta.defaultCityId) state.defaultCityId = meta.defaultCityId;
     if (meta.cityId) state.cityId = meta.cityId;
+    regionUi.regionId = regionOfCity(state.cityId)?.id || '';
     try { localStorage.setItem(CITY_STORAGE_KEY, state.cityId); } catch { /* хранилище недоступно */ }
   } catch (error) {
     console.warn('Не удалось загрузить метаданные:', error);
@@ -1967,6 +2005,18 @@ function bindEvents() {
     syncChipsActive('');
     els.searchInput.focus();
     if (state.query) performSearch('', { scroll: false, fillInput: false });
+  });
+  els.regionSelect?.addEventListener('change', () => {
+    regionUi.regionId = els.regionSelect.value;
+    cityUi.filter = '';
+    els.cityFilter.value = '';
+    if (!cityUi.open) {
+      openCityMenu();
+    } else {
+      cityUi.active = Math.max(0, cityOptions().findIndex((city) => city.id === state.cityId));
+      renderCityOptions();
+    }
+    renderCityPicker();
   });
   els.cityTrigger.addEventListener('click', () => {
     if (cityUi.open) closeCityMenu();
@@ -2238,7 +2288,7 @@ function cacheElements() {
     'liveQuery', 'liveList', 'liveTime', 'toast', 'navSources', 'navStatusDot', 'navFavorites',
     'favCount', 'navBasket', 'basketCount', 'productOverlay', 'productClose', 'productModal',
     'sourcesOverlay', 'sourcesClose', 'sourcesModalList', 'basketOverlay', 'basketClose',
-    'basketBody', 'basketFoot', 'brandCity', 'heroCity', 'footerCity',
+    'basketBody', 'basketFoot', 'brandCity', 'heroCity', 'footerCity', 'footerRegion', 'regionSelect', 'cityMenuFoot',
     'cityPicker', 'cityTrigger', 'cityValue', 'cityMenu', 'cityFilter', 'cityList', 'cityEmpty',
   ];
   for (const id of ids) els[id] = document.getElementById(id);

@@ -250,7 +250,7 @@ server.on('error', (error) => {
 
 server.listen(PORT, HOST, () => {
   const shownHost = HOST === '0.0.0.0' || HOST === '::' ? 'localhost' : HOST;
-  console.log(`\n  ${APP_NAME} — цены магазинов Кемеровской области`);
+  console.log(`\n  ${APP_NAME} — цены магазинов России`);
   console.log(`  Слушает ${HOST}:${PORT}`);
   console.log(`  Откройте в браузере: http://${shownHost}:${PORT}\n`);
   if (process.env.NO_WARMUP !== '1') {
