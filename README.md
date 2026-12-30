@@ -39,7 +39,7 @@
 
 ### Netlify (постоянная ссылка, уже опубликовано)
 
-Сайт опубликован на Netlify: **https://cenomer42.netlify.app** (панель проекта: https://app.netlify.com/projects/cenomer42). Ссылка постоянная, компьютер для неё не нужен.
+Сайт опубликован на Netlify: **https://tsenomer.netlify.app** (панель проекта: https://app.netlify.com/projects/tsenomer). Ссылка постоянная, компьютер для неё не нужен.
 
 - Статика (`public/`) отдаётся CDN Netlify, запросы `/api/*` обслуживает функция `netlify/functions/api.mjs` (`/api/health`, `/api/meta`, `/api/search`); маршрут и заголовки заданы в `netlify.toml`.
 - Функция сама сжимает большие JSON-ответы gzip, чтобы уложиться в лимит ответа функции 6 МБ.
@@ -54,7 +54,7 @@
 npx netlify-cli deploy --prod --no-build
 ```
 
-После деплоя проверьте `https://cenomer42.netlify.app/api/health` — должно вернуться `{"ok":true,...}`.
+После деплоя проверьте `https://tsenomer.netlify.app/api/health` — должно вернуться `{"ok":true,...}`.
 
 ### Быстрый доступ для друзей (без хостинга и аккаунтов)
 
