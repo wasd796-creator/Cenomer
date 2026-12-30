@@ -1286,10 +1286,22 @@ function renderStoreMap() {
   }
   if (bounds.length === 1) storeMap.setView(bounds[0], 15);
   else if (bounds.length) storeMap.fitBounds(bounds, { padding: [26, 26], maxZoom: 15 });
-  else storeMap.setView([61, 96], 3);
+  else {
+    // Без координат показываем центр выбранного города, а не случайное поле на карте России.
+    const city = state.cities.find((item) => item.id === state.cityId);
+    if (city && Number.isFinite(city.lat) && Number.isFinite(city.lon)) storeMap.setView([city.lat, city.lon], 11);
+    else storeMap.setView([61, 96], 3);
+  }
   els.storeMapEmpty.hidden = stores.length > 0;
   els.storeReset.hidden = !state.storeFilter;
   setTimeout(() => storeMap.invalidateSize(), 30);
+}
+
+/** Если модалка выбора магазина открыта во время загрузки выдачи — обновляем её после ответа. */
+function refreshStoreModal() {
+  if (state.activeOverlay !== els.storeOverlay) return;
+  if (storeUi.tab === 'map') renderStoreMap();
+  else renderStoreList();
 }
 
 function setStoreTab(tab) {
@@ -2241,6 +2253,7 @@ async function performSearch(rawQuery, { fresh = false, scroll = true, fillInput
     renderLive();
     renderResults();
     renderSources();
+    refreshStoreModal();
     maybeOpenPendingProduct(data);
   } catch (error) {
     if (error?.name === 'AbortError' || seq !== state.requestSeq) return;
@@ -2256,6 +2269,7 @@ async function performSearch(rawQuery, { fresh = false, scroll = true, fillInput
       renderLive();
       renderResults();
       renderSources();
+      refreshStoreModal();
       return;
     }
     state.loading = false;
