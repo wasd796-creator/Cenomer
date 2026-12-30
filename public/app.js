@@ -381,6 +381,7 @@ function setCity(cityId, { search = true } = {}) {
   applyCityText();
   renderCityPicker();
   syncStoreButton();
+  refreshStoreModal();
   if (search) performSearch(state.query, { scroll: false, fillInput: false });
 }
 
@@ -1190,7 +1191,9 @@ function shortAddress(address) {
 /** Все адреса магазинов текущей выдачи: сети, число товаров и координаты (если источник их отдал). */
 function storeIndex() {
   const map = new Map();
-  const products = [...(state.result?.products || []), ...state.favorites.values()];
+  // Пока грузится новый город, в state.result ещё лежит старая выдача — не показываем её магазины.
+  const result = state.result && (!state.result.cityId || state.result.cityId === state.cityId) ? state.result : null;
+  const products = result?.products || [];
   for (const product of products) {
     for (const offer of product.offers || []) {
       if (state.hiddenChains.has(offer.chain)) continue;
@@ -2279,6 +2282,7 @@ async function performSearch(rawQuery, { fresh = false, scroll = true, fillInput
     renderLive();
     renderResults();
     renderSources();
+    refreshStoreModal();
   } finally {
     if (seq === state.requestSeq) {
       setBusy(false);
