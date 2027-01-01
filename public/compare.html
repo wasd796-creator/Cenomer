@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сравнение цен двух городов — Ценомер</title>
+  <meta name="description" content="Сравнение цен на продукты в двух городах России: таблица разницы цен между Кемеровом, Москвой и любыми другими городами из справочника Ценомера.">
+  <meta name="theme-color" content="#0F5C46">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css?v=5">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="page-top">
+      <a class="brand" href="/" aria-label="Ценомер — на главную">
+        <span class="brand-name">ценомер</span>
+      </a>
+      <a class="btn-soft btn-small" href="/">← К поиску цен</a>
+    </header>
+
+    <main>
+      <section class="page-card">
+        <div class="pm-eyebrow">Сравнение городов</div>
+        <h1>Кемерово vs Москва — и любые другие города</h1>
+        <p class="page-lead">Выберите два города и товар: покажем одинаковые товары, которые нашлись в обоих городах, их минимальные цены и разницу. Товары сопоставляются по названию, весу и жирности, поэтому в таблицу попадают только совпадения.</p>
+        <form class="compare-form" id="compareForm" autocomplete="off">
+          <label>Город A
+            <select id="cityA" name="a" aria-label="Первый город"></select>
+          </label>
+          <label>Город B
+            <select id="cityB" name="b" aria-label="Второй город"></select>
+          </label>
+          <label>Что сравнить
+            <input id="compareQuery" name="q" type="search" placeholder="Например, молоко" maxlength="80" required>
+          </label>
+          <button class="btn-primary" type="submit" id="compareSubmit">Сравнить цены</button>
+        </form>
+        <p class="compare-status" id="compareStatus" role="status" aria-live="polite">Загружаем список городов…</p>
+        <div id="compareResult"></div>
+      </section>
+    </main>
+  </div>
+  <script defer src="/compare.js?v=2"></script>
+</body>
+</html>

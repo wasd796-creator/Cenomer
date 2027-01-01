@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Ценомер</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <span class="logo" aria-hidden="true">ц</span>
+    <div>
+      <strong>ценомер</strong>
+      <span>цена выделенного товара</span>
+    </div>
+  </header>
+
+  <form id="form" autocomplete="off">
+    <label for="query">Товар</label>
+    <div class="row">
+      <input id="query" type="search" maxlength="80" placeholder="Выделите текст на странице…" required>
+      <button type="submit" id="submit">Найти</button>
+    </div>
+    <label for="city">Город</label>
+    <select id="city" aria-label="Город"></select>
+  </form>
+
+  <p class="status" id="status" role="status" aria-live="polite">Выделите название товара на странице и нажмите «Найти».</p>
+  <div id="result"></div>
+
+  <a class="open" id="openSite" href="https://cenomer.bothosting.win/" target="_blank" rel="noopener noreferrer">Открыть в Ценомере →</a>
+
+  <script src="popup.js"></script>
+</body>
+</html>

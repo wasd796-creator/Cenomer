@@ -4,7 +4,7 @@ import { getStore } from './storage.js';
 // История минимальных цен товаров: один снимок каталога в день на город.
 // Хранится в Netlify Blobs (прод) или в ~/.cenomer (локальный сервер).
 const STORE_NAME = 'cenomer-price-history';
-const MAX_DAYS = 21;
+const MAX_DAYS = 31;
 const COMPARE_MIN_DAYS = 6;
 const MEMORY_TTL_MS = 5 * 60 * 1000;
 const memory = new Map();
@@ -98,6 +98,33 @@ export function applyHistory(products, history, now = new Date()) {
     count += 1;
   }
   return count;
+}
+
+/**
+ * Ряд минимальных цен по дням для набора id товаров: [{ date, price, count }].
+ * Дни без единого совпадения пропускаются — дыры в истории не дорисовываются.
+ */
+export function historySeries(history, ids, { days = MAX_DAYS, now = new Date() } = {}) {
+  const today = dayKey(now);
+  const wanted = new Set(ids);
+  const keys = Object.keys(history?.days || {})
+    .filter((key) => {
+      const age = diffDays(key, today);
+      return age >= 0 && age < days;
+    })
+    .sort();
+  const series = [];
+  for (const date of keys) {
+    let price = null;
+    let count = 0;
+    for (const [id, value] of Object.entries(history.days[date])) {
+      if (!wanted.has(id)) continue;
+      count += 1;
+      if (price === null || value < price) price = value;
+    }
+    if (price !== null) series.push({ date, price: roundMoney(price), count });
+  }
+  return series;
 }
 
 /** Запоминает цены сегодняшнего каталога — не чаще одного раза в день. */

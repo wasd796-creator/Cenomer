@@ -1,11 +1,14 @@
 /* Ценомер — service worker: кэш оболочки сайта для офлайн-запуска.
    Данные каталога в офлайне берутся из localStorage (app.js), API не кэшируется. */
-const CACHE = 'cenomer-shell-v16';
+const CACHE = 'cenomer-shell-v19';
 const SHELL = [
   '/',
   '/index.html',
   '/styles.css',
   '/app.js',
+  '/compare.html',
+  '/compare.js',
+  '/api.html',
   '/vendor/leaflet/leaflet.css',
   '/vendor/leaflet/leaflet.js',
   '/manifest.webmanifest',

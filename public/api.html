@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Публичный API Ценомера — документация</title>
+  <meta name="description" content="Документация публичного JSON API Ценомера: поиск цен по магазинам и городам России, история цен, сравнение городов, подписка на снижение цены с уведомлением в Telegram.">
+  <meta name="theme-color" content="#0F5C46">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css?v=5">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="page-top">
+      <a class="brand" href="/" aria-label="Ценомер — на главную">
+        <span class="brand-name">ценомер</span>
+      </a>
+      <a class="btn-soft btn-small" href="/">← К поиску цен</a>
+    </header>
+
+    <main>
+      <section class="page-card">
+        <div class="pm-eyebrow">Публичный API</div>
+        <h1>JSON API Ценомера</h1>
+        <p class="page-lead">Те же данные, что видит сайт: минимальные цены на продукты в магазинах и доставках городов России, история цен по дням, сравнение двух городов и подписка «цена упала» с уведомлением в Telegram. Все ответы — JSON в UTF-8, большие ответы отдаются с gzip.</p>
+        <nav class="docs-toc" aria-label="Разделы документации">
+          <a href="#base">Адрес и правила</a>
+          <a href="#health">health</a>
+          <a href="#meta">meta</a>
+          <a href="#search">search</a>
+          <a href="#history">history</a>
+          <a href="#compare">compare</a>
+          <a href="#alerts">alerts</a>
+          <a href="#errors">Ошибки</a>
+          <a href="#selfhost">Свой сервер</a>
+        </nav>
+      </section>
+
+      <section class="page-card" id="base">
+        <h2>Адрес и общие правила</h2>
+        <p>Базовый адрес продакшена: <code>https://cenomer.bothosting.win</code>. На локальном сервере — <code>http://localhost:3210</code>. Пути начинаются с <code>/api/</code>.</p>
+        <ul>
+          <li>Ответы GET-запросов отдаются с заголовком <code>Access-Control-Allow-Origin: *</code> — их можно запрашивать из браузера со своего сайта или расширения.</li>
+          <li>Кэширование: <code>Cache-Control: no-store</code>; сервер сам кэширует каталог на 10 минут. Параметр <code>fresh=1</code> в <code>/api/search</code> заставляет собрать цены заново.</li>
+          <li>Город задаётся параметром <code>city</code> — это <code>id</code> из <code>/api/meta</code> (например, <code>kemerovo</code>, <code>moskva</code>, <code>tomsk</code>). Без параметра используется город по умолчанию — Кемерово.</li>
+          <li>Цены, адреса и названия товаров берутся из живых ответов магазинов на момент запроса и могут измениться. Сервис не продаёт товары и не выдумывает данные: если источника нет в городе, это видно в <code>sources</code> и <code>errors</code>.</li>
+          <li>Пожалуйста, не создавайте больше 1–2 запросов в секунду: сборка каталога тяжёлая, а у локального сервера есть лимиты на IP.</li>
+        </ul>
+        <pre class="doc-code">curl "https://cenomer.bothosting.win/api/search?q=молоко&amp;city=kemerovo"</pre>
+        <pre class="doc-code">// С любого сайта или из расширения
+const res = await fetch('https://cenomer.bothosting.win/api/search?q=' + encodeURIComponent('молоко') + '&amp;city=kemerovo');
+const data = await res.json();
+console.log(data.products[0].name, data.products[0].priceMin);</pre>
+      </section>
+
+      <section class="page-card">
+        <h2>Методы</h2>
+
+        <div class="doc-endpoint" id="health">
+          <h3><span class="doc-method">GET</span><span class="doc-path">/api/health</span></h3>
+          <p>Проверка доступности. Ответ: <code>{ "ok": true, "app": "Ценомер", "city": "Кемерово", "time": "…" }</code>.</p>
+        </div>
+
+        <div class="doc-endpoint" id="meta">
+          <h3><span class="doc-method">GET</span><span class="doc-path">/api/meta?city=kemerovo</span></h3>
+          <p>Справочники и статусы источников для выбранного города.</p>
+          <table class="doc-params">
+            <thead><tr><th>Параметр</th><th>Описание</th></tr></thead>
+            <tbody>
+              <tr><td><code>city</code></td><td>Необязательный id города. Влияет на <code>sources</code> и значения по умолчанию.</td></tr>
+            </tbody>
+          </table>
+          <p>Поля ответа: <code>appName</code>, <code>city</code>, <code>cityId</code>, <code>region</code>, <code>defaultCityId</code>, <code>cities</code> (<code>id</code>, <code>name</code>, <code>regionId</code>), <code>regions</code> (регионы с городами), <code>popularQueries</code>, <code>chains</code> (сети: <code>id</code>, <code>name</code>, <code>color</code>, <code>available</code>), <code>sources</code> (статус каждого источника: <code>id</code>, <code>status</code>, <code>message</code>, <code>offers</code>, <code>updatedAt</code>), <code>cacheMinutes</code>, <code>generatedAt</code>.</p>
+        </div>
+
+        <div class="doc-endpoint" id="search">
+          <h3><span class="doc-method">GET</span><span class="doc-path">/api/search?q=молоко&amp;city=kemerovo&amp;fresh=1</span></h3>
+          <p>Поиск по всем источникам города. Пустой <code>q</code> (или запрос без <code>q</code>) включает режим каталога: источники отдают товары без поискового слова, а результат дополнительно сохраняется в общий кэш.</p>
+          <table class="doc-params">
+            <thead><tr><th>Параметр</th><th>Описание</th></tr></thead>
+            <tbody>
+              <tr><td><code>q</code></td><td>Поисковый запрос, до 80 символов. Пусто — каталог.</td></tr>
+              <tr><td><code>city</code></td><td>id города из <code>/api/meta</code>.</td></tr>
+              <tr><td><code>fresh=1</code></td><td>Не брать кэш результатов и собрать цены заново.</td></tr>
+            </tbody>
+          </table>
+          <p>Поля ответа: <code>query</code>, <code>city</code>, <code>cityId</code>, <code>generatedAt</code>, <code>fromCache</code>, <code>cachedAt</code>, <code>products</code>, <code>stats</code> (<code>offers</code>, <code>products</code>, <code>shops</code>, <code>chains</code>, <code>minPrice</code>, <code>maxDiscount</code>), <code>sources</code>, <code>errors</code>, <code>allSourcesFailed</code>.</p>
+          <p>У товара в <code>products</code>: <code>id</code> (стабильный <code>p_…</code>), <code>name</code>, <code>priceMin</code>, <code>priceMax</code>, <code>oldPrice</code>, <code>discount</code>, <code>bestDiscount</code>, <code>weight</code>, <code>unit</code> (<code>{ kind: "kg" | "l", price }</code>), <code>offers</code> (предложения), <code>chains</code>, <code>history</code> (если есть снимок недельной давности: <code>{ days, then, changePct }</code>), <code>image</code>.</p>
+          <p>У предложения в <code>offers</code>: <code>id</code>, <code>sourceId</code>, <code>chain</code>, <code>chainName</code>, <code>shopName</code>, <code>address</code>, <code>addresses</code> (у сетей с одинаковой ценой по многим адресам), <code>price</code>, <code>oldPrice</code>, <code>discount</code>, <code>weight</code>, <code>delivery</code>, <code>eta</code>, <code>rating</code>, <code>url</code>, <code>image</code>, <code>badges</code>.</p>
+          <h3>Пример ответа (сокращённо)</h3>
+          <pre class="doc-code">{
+  "query": "молоко",
+  "city": "Кемерово",
+  "cityId": "kemerovo",
+  "products": [
+    {
+      "id": "p_98a6747e0e",
+      "name": "Молоко «Домик в деревне» 2,5% 1 л",
+      "priceMin": 89.99,
+      "weight": "1 л",
+      "unit": { "kind": "l", "price": 89.99 },
+      "offers": [
+        { "sourceId": "magnit", "chain": "magnit", "shopName": "Магнит", "address": "…", "price": 89.99, "url": "https://…" }
+      ]
+    }
+  ],
+  "stats": { "offers": 120, "products": 42, "shops": 18, "chains": ["magnit", "pyaterochka"], "minPrice": 62.99, "maxDiscount": 35 },
+  "sources": [],
+  "errors": [],
+  "allSourcesFailed": false
+}</pre>
+        </div>
+
+        <div class="doc-endpoint" id="history">
+          <h3><span class="doc-method">GET</span><span class="doc-path">/api/history?q=молоко&amp;city=kemerovo&amp;days=30</span></h3>
+          <p>История минимальных цен из хранилища <code>cenomer-price-history</code>: один снимок каталога в день на город (хранится 31 день). В режиме <code>q</code> сервер находит товары по запросу сейчас и для каждого дня берёт минимальную цену среди них. В режиме <code>product</code> возвращает ряд одного товара по его <code>id</code>.</p>
+          <table class="doc-params">
+            <thead><tr><th>Параметр</th><th>Описание</th></tr></thead>
+            <tbody>
+              <tr><td><code>q</code></td><td>Поисковый запрос (режим «молоко за месяц»). Нужен один из <code>q</code> или <code>product</code>.</td></tr>
+              <tr><td><code>product</code></td><td>id товара <code>p_…</code> из <code>/api/search</code>.</td></tr>
+              <tr><td><code>city</code></td><td>id города.</td></tr>
+              <tr><td><code>days</code></td><td>Окно в днях: от 1 до 31, по умолчанию 30.</td></tr>
+            </tbody>
+          </table>
+          <p>Ответ: <code>cityId</code>, <code>city</code>, <code>windowDays</code>, <code>series</code> — массив <code>{ "date": "2026-12-31", "price": 89.99, "count": 14 }</code> (для <code>product</code> <code>count</code> всегда 1). В режиме <code>q</code> также <code>query</code> и <code>matched</code>. Дни без снимков в <code>series</code> не попадают — дыры не дорисовываются. Если снимков ещё нет, <code>series</code> пустой.</p>
+          <pre class="doc-code">{
+  "cityId": "kemerovo",
+  "city": "Кемерово",
+  "query": "молоко",
+  "windowDays": 30,
+  "matched": 42,
+  "series": [
+    { "date": "2026-12-29", "price": 79.99, "count": 11 },
+    { "date": "2026-12-31", "price": 74.99, "count": 12 }
+  ]
+}</pre>
+        </div>
+
+        <div class="doc-endpoint" id="compare">
+          <h3><span class="doc-method">GET</span><span class="doc-path">/api/compare?q=молоко&amp;a=kemerovo&amp;b=moskva</span></h3>
+          <p>Сравнение цен двух городов по одинаковым товарам (совпадает <code>id</code> товара). Оба поиска идут параллельно.</p>
+          <table class="doc-params">
+            <thead><tr><th>Параметр</th><th>Описание</th></tr></thead>
+            <tbody>
+              <tr><td><code>q</code></td><td>Что сравниваем, обязательно.</td></tr>
+              <tr><td><code>a</code></td><td>Первый город, по умолчанию <code>kemerovo</code>.</td></tr>
+              <tr><td><code>b</code></td><td>Второй город, по умолчанию <code>moskva</code>.</td></tr>
+            </tbody>
+          </table>
+          <p>Ответ: <code>query</code>, <code>cityA</code>, <code>cityB</code>, <code>generatedAt</code>, <code>found</code> (<code>a</code>, <code>b</code> — сколько товаров нашлось в каждом городе), <code>matched</code>, <code>errors</code>, <code>rows</code>. Строка <code>rows</code>: <code>id</code>, <code>name</code>, <code>weight</code>, <code>priceA</code>, <code>priceB</code>, <code>diff</code> (<code>priceB − priceA</code>), <code>diffPct</code> (в % от цены A), <code>cheaper</code> (<code>"a"</code> — дешевле в A, <code>"b"</code> — в B, <code>"same"</code>). Строки отсортированы по модулю разницы в процентах.</p>
+          <pre class="doc-code">{
+  "query": "молоко",
+  "cityA": { "id": "kemerovo", "name": "Кемерово" },
+  "cityB": { "id": "moskva", "name": "Москва" },
+  "found": { "a": 42, "b": 65 },
+  "matched": 27,
+  "rows": [
+    { "id": "p_98a6747e0e", "name": "Молоко 2,5% 1 л", "weight": "1 л", "priceA": 74.99, "priceB": 89.99, "diff": 15, "diffPct": 20, "cheaper": "a" }
+  ]
+}</pre>
+          <p>Готовая страница сравнения: <a href="/compare.html">/compare.html</a>.</p>
+        </div>
+
+        <div class="doc-endpoint" id="alerts">
+          <h3><span class="doc-method">POST</span><span class="doc-path">/api/alerts</span></h3>
+          <p>Подписка «цена упала»: отдельный Telegram-бот (проект <code>bot/</code>) проверяет цену товара и присылает сообщение в Telegram, когда она снизится на порог или сильнее. Подписка привязывается к чату через бота: в ответе приходит <code>botUsername</code>, откройте <code>https://t.me/&lt;botUsername&gt;?start=&lt;id&gt;</code> и нажмите Start — бот сохранит ваш chatId у подписки. Если бот ещё не запущен, подписка всё равно сохраняется, но <code>telegramConfigured</code> будет <code>false</code>.</p>
+          <p>Тело запроса (<code>Content-Type: application/json</code>):</p>
+          <table class="doc-params">
+            <thead><tr><th>Поле</th><th>Описание</th></tr></thead>
+            <tbody>
+              <tr><td><code>cityId</code></td><td>id города (по умолчанию <code>kemerovo</code>).</td></tr>
+              <tr><td><code>productId</code></td><td>id товара <code>p_…</code> из <code>/api/search</code>.</td></tr>
+              <tr><td><code>name</code></td><td>Название товара для сообщения (до 120 символов); позже заменяется актуальным названием из каталога.</td></tr>
+              <tr><td><code>price</code></td><td>Текущая минимальная цена в рублях — база для сравнения.</td></tr>
+              <tr><td><code>thresholdPct</code></td><td>Порог снижения в процентах, от 0.5 до 50, по умолчанию 1.</td></tr>
+            </tbody>
+          </table>
+          <pre class="doc-code">curl -X POST "https://cenomer.bothosting.win/api/alerts" \
+  -H "Content-Type: application/json" \
+  -d '{"cityId":"kemerovo","productId":"p_98a6747e0e","name":"Молоко 2,5% 1 л","price":74.99,"thresholdPct":3}'</pre>
+          <p>Ответ <code>201</code>: <code>{ "alert": { "id": "sub_…", "linked": false, "baseline": 74.99, … }, "botUsername": "…", "telegramConfigured": true }</code>. <code>id</code> подписки — секрет: он же ключ для просмотра статуса и удаления.</p>
+
+          <h3><span class="doc-method">GET</span><span class="doc-path">/api/alerts?ids=sub_…,sub_…</span></h3>
+          <p>Статусы подписок по их id (до 50 за запрос): <code>{ "alerts": [{ "id", "cityId", "productId", "name", "thresholdPct", "baseline", "lastPrice", "linked", "muted", "lastCheckedAt", "notifiedAt", "createdAt" }], "botUsername": "…", "telegramConfigured": true }</code>. <code>muted</code> — уведомления выключены кнопкой в боте. Номер чата и токен бота наружу не отдаются.</p>
+
+          <h3><span class="doc-method is-delete">DELETE</span><span class="doc-path">/api/alerts?id=sub_…</span></h3>
+          <p>Удаляет подписку. Ответ: <code>{ "ok": true, "deleted": true }</code>. В Telegram также работают команды бота <code>/stop</code> и <code>/stop &lt;id&gt;</code>.</p>
+          <p>Проверку цен и рассылку выполняет Telegram-бот из папки <code>bot/</code> (по умолчанию раз в 30 минут, переменная <code>CHECK_MINUTES</code> в <code>bot/.env</code>). Он общается с сайтом через служебные методы <code>POST /api/bot/register</code>, <code>/api/bot/alerts</code>, <code>/api/bot/link</code>, <code>/api/bot/unlink</code>, <code>/api/bot/mute</code>, <code>/api/bot/report</code> с общим ключом <code>ALERTS_API_KEY</code>; эти методы не публичны (без ключа — <code>403</code>).</p>
+        </div>
+      </section>
+
+      <section class="page-card" id="errors">
+        <h2>Ошибки и лимиты</h2>
+        <p>Ошибки приходят в виде <code>{ "error": "текст" }</code> с HTTP-статусом:</p>
+        <ul>
+          <li><code>400</code> — неизвестный город, некорректный id товара/подписки, пустой запрос, некорректный JSON.</li>
+          <li><code>404</code> — метод API не найден.</li>
+          <li><code>405</code> — неподдерживаемый HTTP-метод.</li>
+          <li><code>413</code> — тело запроса больше 16 КБ.</li>
+          <li><code>429</code> — слишком много запросов с одного IP (локальный сервер: поиск — 30/мин, meta/history/compare — 120/мин, создание подписок — 10/мин; настраивается переменными <code>RATE_LIMIT_*</code>).</li>
+          <li><code>503</code> — сервер перегружен одновременными поисками, попробуйте через несколько секунд.</li>
+          <li><code>500</code> — внутренняя ошибка; подробности в логах сервера.</li>
+        </ul>
+        <p>Часть источников может не ответить (например, Яндекс Еда ограничивает запросы с зарубежных IP): тогда остальные источники всё равно возвращаются, а текст ошибок — в <code>errors</code> и <code>sources[].message</code>.</p>
+      </section>
+
+      <section class="page-card" id="selfhost">
+        <h2>Свой сервер</h2>
+        <p>Исходники, запуск и настройка описаны в <code>README.md</code> проекта. Для уведомлений «цена упала» нужен отдельный Telegram-бот из папки <code>bot/</code> (инструкция — <code>bot/README.md</code>):</p>
+        <ul>
+          <li><code>ALERTS_API_KEY</code> — секретный ключ на сайте (Netlify env или <code>.env</code> в корне), тот же ключ указывается в <code>bot/.env</code>.</li>
+          <li>В <code>bot/.env</code>: <code>TELEGRAM_BOT_TOKEN</code> (токен от @BotFather), <code>ALERTS_API_KEY</code>, <code>SITE_URL</code> (адрес сайта, по умолчанию <code>https://cenomer.bothosting.win</code>), <code>CHECK_MINUTES</code> (по умолчанию 30).</li>
+          <li><code>CENOMER_DATA_DIR</code> — каталог локального хранилища сайта (по умолчанию <code>%USERPROFILE%\.cenomer</code>).</li>
+        </ul>
+        <p>Расширение браузера для выделенного названия товара лежит в папке <code>extension/</code> проекта и использует этот же API.</p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

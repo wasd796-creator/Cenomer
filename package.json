@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node server.js",
     "refresh": "node scripts/refresh.js",
-    "check:filter": "node scripts/check-catalog-filter.mjs"
+    "check:filter": "node scripts/check-catalog-filter.mjs",
+    "check:features": "node scripts/check-features.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.49.0"

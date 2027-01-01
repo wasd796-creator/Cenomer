@@ -8,6 +8,7 @@ import {
   INITIAL_SOURCES,
   LIMITS,
   POPULAR_QUERIES,
+  REGION,
   REGION_LIST,
   getCity,
   getRegion,
@@ -16,7 +17,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { TTLCache, SingleFlight } from './cache.js';
 import { cleanSpaces, groupOffers, normalizeForSearch, offerShopIds, roundMoney } from './normalize.js';
 import { getStore } from './storage.js';
-import { applyHistory, loadHistory, rememberCatalogDay, saveHistory } from './history.js';
+import { applyHistory, historySeries, loadHistory, rememberCatalogDay, saveHistory } from './history.js';
 import { searchMagnit } from './sources/magnit.js';
 import { searchEda } from './sources/eda.js';
 import { searchBegemag } from './sources/begemag.js';
@@ -483,6 +484,87 @@ export function getMeta(cityId = DEFAULT_CITY_ID) {
     sources: getSources(city.id),
     cacheMinutes: Math.round(LIMITS.searchCacheTtlMs / 60000),
     generatedAt: new Date().toISOString(),
+  };
+}
+
+function badRequest(message) {
+  const error = new Error(message);
+  error.statusCode = 400;
+  return error;
+}
+
+/**
+ * История минимальных цен по дням из cenomer-price-history.
+ * productId — ряд одного товара; q — минимум по всем товарам, найденным по запросу сейчас.
+ */
+export async function getPriceHistory({ query = '', productId = '', cityId = DEFAULT_CITY_ID, days = 30 } = {}) {
+  const city = getCity(cityId);
+  if (!city) throw badRequest('Неизвестный город');
+  const windowDays = Math.min(Math.max(Math.round(Number(days)) || 30, 1), 31);
+  const history = await loadHistory(city.id);
+  const now = new Date();
+  if (productId) {
+    if (!/^p_[0-9a-f]{6,40}$/.test(productId)) throw badRequest('Некорректный id товара');
+    return {
+      cityId: city.id,
+      city: city.name,
+      productId,
+      windowDays,
+      series: historySeries(history, [productId], { days: windowDays, now }),
+    };
+  }
+  const q = cleanSpaces(query).slice(0, LIMITS.maxQueryLength);
+  if (!q) throw badRequest('Укажите q или product');
+  const result = await searchAll(q, { cityId: city.id });
+  const ids = result.products.map((product) => product.id);
+  return {
+    cityId: city.id,
+    city: city.name,
+    query: q,
+    windowDays,
+    matched: ids.length,
+    series: historySeries(history, ids, { days: windowDays, now }),
+  };
+}
+
+/** Сравнение цен двух городов по одинаковым товарам (совпадает id товара). */
+export async function compareCities(rawQuery, cityAId = DEFAULT_CITY_ID, cityBId = 'moskva', { search = searchAll } = {}) {
+  const cityA = getCity(cityAId);
+  const cityB = getCity(cityBId);
+  if (!cityA || !cityB) throw badRequest('Неизвестный город');
+  const query = cleanSpaces(rawQuery).slice(0, LIMITS.maxQueryLength);
+  if (!query) throw badRequest('Укажите q — что сравниваем');
+  const [resultA, resultB] = await Promise.all([
+    search(query, { cityId: cityA.id }),
+    search(query, { cityId: cityB.id }),
+  ]);
+  const byIdB = new Map(resultB.products.map((product) => [product.id, product]));
+  const rows = [];
+  for (const productA of resultA.products) {
+    const productB = byIdB.get(productA.id);
+    if (!productB || !(productA.priceMin > 0) || !(productB.priceMin > 0)) continue;
+    const diff = roundMoney(productB.priceMin - productA.priceMin);
+    rows.push({
+      id: productA.id,
+      name: productA.name,
+      weight: productA.weight || productB.weight || '',
+      priceA: roundMoney(productA.priceMin),
+      priceB: roundMoney(productB.priceMin),
+      diff,
+      diffPct: Math.round((diff / productA.priceMin) * 100),
+      cheaper: diff < 0 ? 'b' : diff > 0 ? 'a' : 'same',
+    });
+  }
+  rows.sort((a, b) => Math.abs(b.diffPct) - Math.abs(a.diffPct) || a.name.localeCompare(b.name, 'ru'));
+  return {
+    query,
+    cityA: { id: cityA.id, name: cityA.name },
+    cityB: { id: cityB.id, name: cityB.name },
+    generatedAt: new Date().toISOString(),
+    found: { a: resultA.products.length, b: resultB.products.length },
+    matched: rows.length,
+    rows,
+    errors: [...resultA.errors.map((e) => `${cityA.name}: ${e}`), ...resultB.errors.map((e) => `${cityB.name}: ${e}`)],
   };
 }
 

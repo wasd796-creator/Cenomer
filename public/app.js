@@ -44,6 +44,7 @@ const STORAGE_KEYS = {
   basket: 'cenomer:basket:v1',
   hiddenChains: 'cenomer:hidden-chains:v1',
   offline: 'cenomer:offline:v4',
+  alerts: 'cenomer:alerts:v1',
 };
 const PAGE_STEP = 24;
 const MAX_FAVORITES = 80;
@@ -69,6 +70,7 @@ const ICONS = {
   refresh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="17" cy="6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="17" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m8.3 10.7 6.4-3.4M8.3 13.3l6.4 3.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
   sliders: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7M15 7h5M4 12h2M10 12h10M4 17h9M17 17h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="13" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="8" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="15" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Zm4 4.5h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
 const els = {};
@@ -101,6 +103,13 @@ const state = {
   controller: null,
   requestSeq: 0,
   toastTimer: null,
+  alerts: [],
+  alertStatus: {},
+  alertSeq: 0,
+  alertBotUsername: '',
+  alertTelegramConfigured: false,
+  historySeq: 0,
+  productChartSeq: 0,
 };
 
 /* ---------- Утилиты ---------- */
@@ -1548,9 +1557,12 @@ function renderProductModal() {
           <button class="btn-primary" type="button" data-action="add-best" data-offer-id="${esc(best.id)}">${bestAddInner(hasBest)}</button>
           <button class="btn-soft${isFav ? ' is-active' : ''}" type="button" data-action="toggle-favorite" data-product-id="${esc(product.id)}" aria-pressed="${isFav}">${ICONS.heart}<span data-fav-label>${isFav ? 'В избранном' : 'В избранное'}</span></button>
           <button class="btn-soft" type="button" data-action="share-product">${ICONS.share}<span>Поделиться</span></button>
+          <button class="btn-soft" type="button" data-action="toggle-alert" aria-expanded="false" aria-controls="pmAlert">${ICONS.bell}<span>Следить за ценой</span></button>
         </div>
+        <div class="pm-alert" id="pmAlert" hidden></div>
       </div>
     </div>
+    <div class="pm-chart" id="pmChart"><div class="chart-empty">Загружаем историю цены…</div></div>
     <div class="pm-offers-head">
       <h3>Все предложения</h3>
       <span>${offers.length} ${plural(offers.length, 'предложение', 'предложения', 'предложений')} · ${shopsCount} ${plural(shopsCount, 'магазин', 'магазина', 'магазинов')} · отсортированы по цене</span>
@@ -1559,6 +1571,8 @@ function renderProductModal() {
     <p class="pm-disclaimer">Цены и наличие взяты из ответов источников и могут измениться. Если товар сохранён в избранном или списке покупок, цена указана на момент добавления. Перед заказом проверьте стоимость, состав и условия доставки на сайте продавца.</p>`;
 
   attachImageFallbacks(els.modalBody);
+  loadProductChart(product.id);
+  refreshAlerts();
 }
 
 function openProduct(id) {
@@ -1580,6 +1594,272 @@ function syncModalFavorite(id) {
   button.setAttribute('aria-pressed', String(active));
   const label = button.querySelector('[data-fav-label]');
   if (label) label.textContent = active ? 'В избранном' : 'В избранное';
+}
+
+/* ---------- Графики истории цен и подписка «цена упала» ---------- */
+
+const chartDateFormatter = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const chartNumberFormatter = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+
+function chartDate(key) {
+  return `${key.slice(8, 10)}.${key.slice(5, 7)}`;
+}
+
+function chartDateLong(key) {
+  const date = new Date(`${key}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? key : chartDateFormatter.format(date);
+}
+
+/** Линейный SVG-график по точкам { date, price }. Возвращает '' если точек меньше двух. */
+function priceChartSvg(series, label = 'График изменения цены') {
+  if (!Array.isArray(series) || series.length < 2) return '';
+  const W = 640;
+  const H = 190;
+  const L = 54;
+  const R = 16;
+  const T = 16;
+  const B = 30;
+  const times = series.map((point) => Date.parse(`${point.date}T00:00:00Z`));
+  const prices = series.map((point) => Number(point.price));
+  const tMin = Math.min(...times);
+  const tMax = Math.max(...times);
+  let min = Math.min(...prices);
+  let max = Math.max(...prices);
+  if (min === max) {
+    min *= 0.95;
+    max *= 1.05;
+  }
+  const pad = (max - min) * 0.14;
+  min -= pad;
+  max += pad;
+  const x = (index) => L + ((times[index] - tMin) / (tMax - tMin || 1)) * (W - L - R);
+  const y = (value) => T + (1 - (value - min) / (max - min || 1)) * (H - T - B);
+  const points = series.map((point, index) => [x(index), y(prices[index])]);
+  const line = points.map(([px, py], index) => `${index ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`).join(' ');
+  const baseY = (H - B).toFixed(1);
+  const area = `${line} L${points[points.length - 1][0].toFixed(1)} ${baseY} L${points[0][0].toFixed(1)} ${baseY} Z`;
+  const gridValues = [max - pad, (min + max) / 2, min + pad];
+  const grid = gridValues.map((value) => {
+    const gy = y(value).toFixed(1);
+    return `<line class="chart-grid-line" x1="${L}" y1="${gy}" x2="${W - R}" y2="${gy}"/>
+      <text class="chart-label" x="${L - 8}" y="${Number(gy) + 4}" text-anchor="end">${esc(chartNumberFormatter.format(value))} ₽</text>`;
+  }).join('');
+  const mid = Math.floor((series.length - 1) / 2);
+  const xLabels = series.length > 2
+    ? [[0, 'start', series[0].date], [mid, 'middle', series[mid].date], [series.length - 1, 'end', series[series.length - 1].date]]
+    : [[0, 'start', series[0].date], [series.length - 1, 'end', series[series.length - 1].date]];
+  const xText = xLabels.map(([index, anchor, date]) => `<text class="chart-label" x="${x(index).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}">${esc(chartDate(date))}</text>`).join('');
+  const dots = points.map(([px, py], index) => `<circle class="chart-dot" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${index === points.length - 1 ? 4.5 : 3}"><title>${esc(`${chartDateLong(series[index].date)}: ${money(prices[index])}`)}</title></circle>`).join('');
+  const last = points[points.length - 1];
+  const lastValue = `<text class="chart-value" x="${Math.min(last[0], W - R - 4).toFixed(1)}" y="${Math.max(last[1] - 10, 12).toFixed(1)}" text-anchor="end">${esc(money(prices[prices.length - 1]))}</text>`;
+  return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${grid}<path class="chart-area" d="${area}"/><path class="chart-line" d="${line}"/>${dots}${lastValue}${xText}</svg>`;
+}
+
+function historySummary(series) {
+  if (!series.length) return null;
+  const prices = series.map((point) => point.price);
+  const min = Math.min(...prices);
+  const minPoint = series[prices.indexOf(min)];
+  const first = prices[0];
+  const last = prices[prices.length - 1];
+  const changePct = first > 0 ? Math.round(((last - first) / first) * 100) : 0;
+  return { min, minDate: minPoint.date, first, last, changePct, lastDate: series[series.length - 1].date, snapshots: series.length };
+}
+
+function emptyChartText(series = []) {
+  if (series.length === 1) return `Пока один снимок — ${chartDateLong(series[0].date)}: ${money(series[0].price)}. История копится раз в день, график появится после следующего снимка.`;
+  return 'Снимков по этому товару ещё нет. Цены в историю попадают раз в день при загрузке каталога — график появится, когда накопится хотя бы два снимка.';
+}
+
+function renderQueryHistory(data) {
+  const series = Array.isArray(data.series) ? data.series : [];
+  const windowDays = Number(data.windowDays) || 30;
+  els.historyTitle.textContent = `«${data.query}» — ${windowDays >= 28 ? 'за месяц' : `за ${windowDays} ${plural(windowDays, 'день', 'дня', 'дней')}`}`;
+  const summary = historySummary(series);
+  if (!summary) {
+    els.historyNote.textContent = 'снимков пока нет';
+    els.historyChart.innerHTML = `<div class="chart-empty">${esc(emptyChartText(series))}</div>`;
+    return;
+  }
+  const changeText = summary.changePct === 0 ? 'без изменений' : `${summary.changePct < 0 ? '−' : '+'}${Math.abs(summary.changePct)}% за период`;
+  els.historyNote.textContent = `минимум ${money(summary.min)} (${chartDate(summary.minDate)}) · ${changeText}`;
+  if (series.length < 2) {
+    els.historyChart.innerHTML = `<div class="chart-empty">${esc(emptyChartText(series))}</div>`;
+    return;
+  }
+  els.historyChart.innerHTML = `${priceChartSvg(series, `Минимальная цена по запросу «${data.query}» за ${windowDays} дней`)}
+    <p class="chart-caption">Дневные снимки минимальной цены среди товаров, найденных по запросу «${esc(data.query)}» в городе ${esc(data.city)}. Дни без снимков не дорисовываются.</p>`;
+}
+
+async function loadQueryHistory(query) {
+  const seq = ++state.historySeq;
+  if (!query) {
+    els.historyCard.hidden = true;
+    els.historyChart.innerHTML = '';
+    return;
+  }
+  els.historyCard.hidden = false;
+  els.historyTitle.textContent = `«${query}»`;
+  els.historyNote.textContent = '';
+  els.historyChart.innerHTML = '<div class="chart-empty">Загружаем историю цен…</div>';
+  try {
+    const params = new URLSearchParams({ q: query, city: state.cityId, days: '30' });
+    const response = await fetch(`/api/history?${params.toString()}`, { headers: { Accept: 'application/json' } });
+    const data = await response.json().catch(() => null);
+    if (seq !== state.historySeq) return;
+    if (!response.ok || !data) throw new Error(data?.error || `HTTP ${response.status}`);
+    if (data.query !== query) return;
+    renderQueryHistory(data);
+  } catch {
+    if (seq !== state.historySeq) return;
+    els.historyNote.textContent = '';
+    els.historyChart.innerHTML = '<div class="chart-empty">История цен сейчас недоступна — попробуйте позже.</div>';
+  }
+}
+
+function hideQueryHistory() {
+  state.historySeq += 1;
+  els.historyCard.hidden = true;
+  els.historyChart.innerHTML = '';
+}
+
+async function loadProductChart(productId) {
+  const seq = ++state.productChartSeq;
+  try {
+    const params = new URLSearchParams({ product: productId, city: state.cityId, days: '30' });
+    const response = await fetch(`/api/history?${params.toString()}`, { headers: { Accept: 'application/json' } });
+    const data = await response.json().catch(() => null);
+    if (seq !== state.productChartSeq) return;
+    const box = els.modalBody.querySelector('#pmChart');
+    if (!box || state.modalProductId !== productId) return;
+    if (!response.ok || !data) throw new Error(data?.error || `HTTP ${response.status}`);
+    const series = Array.isArray(data.series) ? data.series : [];
+    const summary = historySummary(series);
+    const period = (Number(data.windowDays) || 30) >= 28 ? 'за месяц' : `за ${data.windowDays} дн.`;
+    if (!summary || series.length < 2) {
+      box.innerHTML = `<div class="chart-head"><strong>История цены ${period}</strong></div><div class="chart-empty">${esc(emptyChartText(series))}</div>`;
+      return;
+    }
+    const changeText = summary.changePct === 0 ? 'без изменений' : `${summary.changePct < 0 ? 'подешевело на' : 'подорожало на'} ${Math.abs(summary.changePct)}%`;
+    box.innerHTML = `<div class="chart-head"><strong>История цены ${period}</strong><span class="chart-note">минимум ${money(summary.min)} (${chartDate(summary.minDate)}) · ${changeText}</span></div>
+      ${priceChartSvg(series, `История цены товара «${state.modalProduct?.name || ''}»`)}
+      <p class="chart-caption">Минимальная цена товара по дневным снимкам каталога ${esc(cityName())}.</p>`;
+  } catch {
+    if (seq !== state.productChartSeq) return;
+    const box = els.modalBody.querySelector('#pmChart');
+    if (box && state.modalProductId === productId) box.innerHTML = '<div class="chart-empty">История цены сейчас недоступна.</div>';
+  }
+}
+
+function currentProductAlert(product = state.modalProduct) {
+  if (!product) return null;
+  return state.alerts.map((id) => state.alertStatus[id]).find((alert) => alert && alert.productId === product.id && alert.cityId === state.cityId) || null;
+}
+
+function renderAlertBox() {
+  const product = state.modalProduct;
+  const box = els.modalBody?.querySelector('#pmAlert');
+  const button = els.modalBody?.querySelector('[data-action="toggle-alert"]');
+  if (button) button.setAttribute('aria-expanded', String(Boolean(box && !box.hidden)));
+  if (!product || !box) return;
+  const existing = currentProductAlert(product);
+  if (!existing) {
+    box.innerHTML = `<div class="alert-row">
+        <label for="alertThreshold">Сообщить, когда цена упадёт на</label>
+        <select id="alertThreshold" class="alert-select">
+          <option value="1">1% и больше</option>
+          <option value="3">3% и больше</option>
+          <option value="5">5% и больше</option>
+          <option value="10">10% и больше</option>
+        </select>
+        <button type="button" class="btn-primary btn-small" data-action="create-alert">${ICONS.bell}<span>Подписаться в Telegram</span></button>
+      </div>
+      <p class="alert-hint">Telegram-бот проверяет цену (обычно раз в 30 минут) и пришлёт сообщение, если она снизится. Чат привязывается нажатием Start у бота — после подписки здесь появится ссылка.</p>`;
+    return;
+  }
+  const bot = state.alertBotUsername;
+  const botLink = !existing.linked && bot
+    ? `<a class="btn-soft btn-small" href="https://t.me/${encodeURIComponent(bot)}?start=${encodeURIComponent(existing.id)}" target="_blank" rel="noopener noreferrer">${ICONS.ext}<span>Открыть @${esc(bot)} и нажать Start</span></a>`
+    : '';
+  let statusText;
+  if (existing.linked) {
+    statusText = `Подписка активна${Number.isFinite(Number(existing.lastPrice)) ? `: сейчас ${money(existing.lastPrice)}` : ''}. Порог — снижение на ${esc(existing.thresholdPct)}% и больше.`;
+    statusText += existing.notifiedAt ? ` Последнее уведомление: ${esc(formatDateTime(existing.notifiedAt))}.` : ' Уведомлений пока не было.';
+    if (existing.muted) statusText += ' Уведомления выключены — включить можно кнопкой в боте.';
+  } else if (state.alertTelegramConfigured) {
+    statusText = 'Остался один шаг: откройте Telegram-бота, нажмите Start — он пришлёт подтверждение, и уведомления начнут приходить.';
+  } else {
+    statusText = 'Подписка сохранена на сервере, но Telegram-бот пока не запущен, поэтому сообщения не придут. Сообщите об этом владельцу сайта.';
+  }
+  box.innerHTML = `<div class="alert-row">
+      <span class="alert-status${existing.linked ? ' is-on' : ''}">${esc(statusText)}</span>
+      <span class="alert-actions">${botLink}
+        <button type="button" class="btn-soft btn-small" data-action="delete-alert" data-alert-id="${esc(existing.id)}">Отписаться</button>
+      </span>
+    </div>`;
+}
+
+async function refreshAlerts() {
+  if (!state.alerts.length) {
+    renderAlertBox();
+    return;
+  }
+  const seq = ++state.alertSeq;
+  try {
+    const response = await fetch(`/api/alerts?ids=${encodeURIComponent(state.alerts.join(','))}`, { headers: { Accept: 'application/json' } });
+    const data = await response.json().catch(() => null);
+    if (seq !== state.alertSeq || !response.ok || !data) return;
+    const alerts = Array.isArray(data.alerts) ? data.alerts : [];
+    state.alertStatus = Object.fromEntries(alerts.map((alert) => [alert.id, alert]));
+    state.alertBotUsername = data.botUsername || '';
+    state.alertTelegramConfigured = Boolean(data.telegramConfigured);
+    const known = new Set(alerts.map((alert) => alert.id));
+    const next = state.alerts.filter((id) => known.has(id));
+    if (next.length !== state.alerts.length) {
+      state.alerts = next;
+      writeStorage(STORAGE_KEYS.alerts, state.alerts);
+    }
+  } catch {
+    // Сеть недоступна — оставляем локальную подписку, покажем её при следующем открытии.
+  }
+  renderAlertBox();
+}
+
+async function createAlertForProduct(product, thresholdPct) {
+  if (!product) return;
+  try {
+    const response = await fetch('/api/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ cityId: state.cityId, productId: product.id, name: product.name, price: product.priceMin, thresholdPct }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.alert) throw new Error(data?.error || `сервер ответил ${response.status}`);
+    state.alerts = [data.alert.id, ...state.alerts.filter((id) => id !== data.alert.id)].slice(0, 50);
+    state.alertStatus[data.alert.id] = data.alert;
+    state.alertBotUsername = data.botUsername || '';
+    state.alertTelegramConfigured = Boolean(data.telegramConfigured);
+    writeStorage(STORAGE_KEYS.alerts, state.alerts);
+    renderAlertBox();
+    showToast(data.telegramConfigured ? 'Подписка создана — привяжите Telegram-бота' : 'Подписка сохранена, но Telegram-бот ещё не запущен');
+  } catch (error) {
+    showToast(`Не удалось подписаться: ${error?.message || 'ошибка сети'}`);
+  }
+}
+
+async function deleteAlertForProduct(alertId) {
+  try {
+    const response = await fetch(`/api/alerts?id=${encodeURIComponent(alertId)}`, { method: 'DELETE', headers: { Accept: 'application/json' } });
+    if (!response.ok && response.status !== 400) throw new Error(`сервер ответил ${response.status}`);
+  } catch (error) {
+    showToast(`Не удалось отписаться: ${error?.message || 'ошибка сети'}`);
+    return;
+  }
+  state.alerts = state.alerts.filter((id) => id !== alertId);
+  delete state.alertStatus[alertId];
+  writeStorage(STORAGE_KEYS.alerts, state.alerts);
+  renderAlertBox();
+  showToast('Подписка удалена');
 }
 
 /* ---------- Оверлеи и фокус ---------- */
@@ -1675,6 +1955,12 @@ function loadStored() {
   } catch (error) {
     console.warn('basket:', error);
     state.basket = [];
+  }
+  try {
+    const storedAlerts = JSON.parse(localStorage.getItem(STORAGE_KEYS.alerts) || '[]');
+    if (Array.isArray(storedAlerts)) state.alerts = storedAlerts.filter((id) => typeof id === 'string' && /^sub_[0-9a-f]{8,40}$/.test(id)).slice(0, 50);
+  } catch (error) {
+    console.warn('alerts:', error);
   }
 }
 
@@ -2074,7 +2360,12 @@ function updateUrl(query) {
   else url.searchParams.delete('q');
   url.searchParams.set('city', state.cityId);
   url.searchParams.delete('product');
-  window.history.replaceState(null, '', `${url.pathname}?${url.searchParams.toString()}`);
+  replaceUrl(`${url.pathname}?${url.searchParams.toString()}`);
+}
+
+/** В песочнице (origin = null) history.replaceState бросает SecurityError — адрес не критичен. */
+function replaceUrl(next) {
+  try { window.history.replaceState(null, '', next); } catch { /* адресная строка недоступна */ }
 }
 
 /** Ссылка на текущую подборку (город + поиск) или на открытый товар. */
@@ -2093,7 +2384,7 @@ function setProductParam(id) {
   if (id) url.searchParams.set('product', id);
   else url.searchParams.delete('product');
   url.searchParams.set('city', state.cityId);
-  window.history.replaceState(null, '', `${url.pathname}?${url.searchParams.toString()}`);
+  replaceUrl(`${url.pathname}?${url.searchParams.toString()}`);
 }
 
 async function shareCurrentProduct() {
@@ -2231,6 +2522,7 @@ async function performSearch(rawQuery, { fresh = false, scroll = true, fillInput
   state.loading = true;
   state.error = null;
   state.visible = PAGE_STEP;
+  hideQueryHistory();
   if (state.controller) state.controller.abort();
   const controller = new AbortController();
   state.controller = controller;
@@ -2267,6 +2559,7 @@ async function performSearch(rawQuery, { fresh = false, scroll = true, fillInput
     renderSources();
     refreshStoreModal();
     maybeOpenPendingProduct(data);
+    loadQueryHistory(query);
   } catch (error) {
     if (error?.name === 'AbortError' || seq !== state.requestSeq) return;
     const offline = query ? null : loadOfflineCatalog(state.cityId);
@@ -2282,6 +2575,7 @@ async function performSearch(rawQuery, { fresh = false, scroll = true, fillInput
       renderResults();
       renderSources();
       refreshStoreModal();
+      hideQueryHistory();
       return;
     }
     state.loading = false;
@@ -2292,6 +2586,7 @@ async function performSearch(rawQuery, { fresh = false, scroll = true, fillInput
     renderResults();
     renderSources();
     refreshStoreModal();
+    hideQueryHistory();
   } finally {
     if (seq === state.requestSeq) {
       setBusy(false);
@@ -2361,6 +2656,30 @@ function handleModalClick(event) {
   }
   if (event.target.closest('[data-action="share-product"]')) {
     shareCurrentProduct();
+    return;
+  }
+  const toggleAlert = event.target.closest('[data-action="toggle-alert"]');
+  if (toggleAlert) {
+    const box = els.modalBody.querySelector('#pmAlert');
+    if (box) {
+      box.hidden = !box.hidden;
+      if (!box.hidden) {
+        renderAlertBox();
+        refreshAlerts();
+      } else {
+        renderAlertBox();
+      }
+    }
+    return;
+  }
+  if (event.target.closest('[data-action="create-alert"]')) {
+    const threshold = Number(els.modalBody.querySelector('#alertThreshold')?.value) || 1;
+    createAlertForProduct(state.modalProduct, threshold);
+    return;
+  }
+  const deleteAlertButton = event.target.closest('[data-action="delete-alert"]');
+  if (deleteAlertButton) {
+    deleteAlertForProduct(deleteAlertButton.dataset.alertId);
     return;
   }
   const addButton = event.target.closest('[data-action="add-offer"], [data-action="add-best"]');
@@ -2808,6 +3127,7 @@ function cacheElements() {
     'cityPicker', 'cityTrigger', 'cityValue', 'cityMenu', 'cityFilter', 'cityList', 'cityEmpty',
     'regionPicker', 'regionTrigger', 'regionValue', 'regionMenu', 'regionFilter', 'regionList', 'regionEmpty', 'regionMenuFoot',
     'mapOverlay', 'mapClose', 'mapFrame', 'mapAddress',
+    'historyCard', 'historyTitle', 'historyNote', 'historyChart',
   ];
   for (const id of ids) els[id] = document.getElementById(id);
   els.modalBody = document.getElementById('productModalBody');

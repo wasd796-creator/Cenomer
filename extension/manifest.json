@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Ценомер — цена выделенного товара",
+  "version": "1.0.0",
+  "description": "Выделите название товара на любой странице, нажмите на значок Ценомера — покажем минимальную цену в магазинах вашего города.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["https://cenomer.bothosting.win/*"],
+  "action": {
+    "default_title": "Ценомер — узнать цену",
+    "default_popup": "popup.html"
+  }
+}

@@ -81,9 +81,10 @@ export function getRegion(regionId) {
   return REGIONS.find((region) => region.id === regionId) || null;
 }
 
-export const PORT = Number(process.env.PORT) || 3210;
+export const PORT = Number(process.env.PORT || process.env.SERVER_PORT) || 3210;
 // 127.0.0.1 — только локально; для хостинга задайте HOST=0.0.0.0 (или запускайте через Docker).
-export const HOST = process.env.HOST || '127.0.0.1';
+// Bothosting задаёт SERVER_PORT — тогда без HOST=0.0.0.0 снаружи не достучаться.
+export const HOST = process.env.HOST || (process.env.SERVER_PORT ? '0.0.0.0' : '127.0.0.1');
 
 export const POPULAR_QUERIES = [
   'молоко',
@@ -666,7 +667,8 @@ export const INITIAL_SOURCES = [
 
 export const LIMITS = {
   searchCacheTtlMs: 10 * 60 * 1000,
-  searchCacheMax: 40,
+  // На хостинге с 256 МБ памяти (Bothosting Spark) ставьте SEARCH_CACHE_MAX=3.
+  searchCacheMax: Number(process.env.SEARCH_CACHE_MAX) || 40,
   magnitStoresTtlMs: 12 * 60 * 60 * 1000,
   magnitPerStoreLimit: 48,
   edaShopInfoTtlMs: 12 * 60 * 60 * 1000,

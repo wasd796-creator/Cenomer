@@ -12,6 +12,7 @@ node_modules/
 # local data, logs, secrets
 .env
 .env.*
+!bot/.env.example
 *.log
 *.tmp.mjs
 .cenomer/
